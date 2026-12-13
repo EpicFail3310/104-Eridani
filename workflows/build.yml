@@ -1,4 +1,4 @@
-name: Radix
+name: Build Debug APK
 
 on:
   workflow_dispatch:
