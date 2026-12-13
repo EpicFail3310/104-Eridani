@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.RadixScreen
 import com.example.ui.RadixViewModel
@@ -14,10 +16,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            RadixTheme {
-                val vm: RadixViewModel = viewModel(
-                    factory = RadixViewModel.factory(applicationContext)
-                )
+            val vm: RadixViewModel = viewModel(
+                factory = RadixViewModel.factory(applicationContext)
+            )
+            val uiState by vm.uiState.collectAsStateWithLifecycle()
+            RadixTheme(dynamicColor = uiState.useDynamicColor) {
                 RadixScreen(viewModel = vm)
             }
         }

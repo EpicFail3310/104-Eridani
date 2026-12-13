@@ -39,4 +39,11 @@
     <string name="eridian_mode_label">Eridian Digits</string>
     <string name="eridian_mode_subtitle">Project Hail Mary base-6 numerals</string>
     <string name="human_base6_equivalent">Base 6: %1$s</string>
+    <string name="settings_label">Settings</string>
+    <string name="settings_sheet_title">Appearance</string>
+    <string name="dynamic_color_title">Device Color Theme</string>
+    <string name="dynamic_color_subtitle">Match your phone wallpaper colors. Turn off to use Radix\'s original colors.</string>
+    <string name="dynamic_color_unsupported">Requires Android 12 or higher. Using Radix\'s original colors.</string>
+    <string name="theme_preview_original">Original Palette</string>
+    <string name="theme_preview_device">Device Palette</string>
 </resources>

@@ -79,8 +79,9 @@ fun RadixTheme(
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
+    val useDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamic -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -88,8 +89,26 @@ fun RadixTheme(
         else -> LightColorScheme
     }
 
-    val extendedColors = if (darkTheme) {
-        RadixExtendedColors(
+    val extendedColors = when {
+        useDynamic && darkTheme -> RadixExtendedColors(
+            cardBorder = colorScheme.outlineVariant,
+            morphHighlight = colorScheme.tertiary,
+            morphHighlightContainer = colorScheme.tertiaryContainer,
+            lockedAccent = colorScheme.primary,
+            morphGrey = Color(0xFF6E7177),
+            activeMorphGrey = Color(0xFFB8BCC2),
+            lockedDigit = Color.White
+        )
+        useDynamic -> RadixExtendedColors(
+            cardBorder = colorScheme.outlineVariant,
+            morphHighlight = colorScheme.tertiary,
+            morphHighlightContainer = colorScheme.tertiaryContainer,
+            lockedAccent = colorScheme.primary,
+            morphGrey = Color(0xFFA8ACB3),
+            activeMorphGrey = Color(0xFF5C6068),
+            lockedDigit = colorScheme.onBackground
+        )
+        darkTheme -> RadixExtendedColors(
             cardBorder = DarkBorder,
             morphHighlight = DarkAccentAmber,
             morphHighlightContainer = DarkAccentAmberContainer,
@@ -98,8 +117,7 @@ fun RadixTheme(
             activeMorphGrey = Color(0xFFB4C0D0),
             lockedDigit = Color.White
         )
-    } else {
-        RadixExtendedColors(
+        else -> RadixExtendedColors(
             cardBorder = LightBorder,
             morphHighlight = LightAccentAmber,
             morphHighlightContainer = LightAccentAmberContainer,

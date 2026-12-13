@@ -24,12 +24,14 @@ interface RadixPreferences {
     fun getSpeedProgress(default: Float = SpeedPreset.FAST.progress): Float
     fun getDelayAfterInputMs(default: Long = MorphSpeedConfig.DEFAULT_DELAY_MS): Long
     fun getEridianMode(default: Boolean = false): Boolean
+    fun getUseDynamicColor(default: Boolean = true): Boolean
     fun save(
         sourceBase: Int,
         targetBase: Int,
         speedProgress: Float,
         delayAfterInputMs: Long,
-        isEridianMode: Boolean
+        isEridianMode: Boolean,
+        useDynamicColor: Boolean
     )
 }
 
@@ -52,12 +54,16 @@ class SharedPrefsRadixPreferences(context: Context) : RadixPreferences {
     override fun getEridianMode(default: Boolean): Boolean =
         prefs.getBoolean(KEY_ERIDIAN_MODE, default)
 
+    override fun getUseDynamicColor(default: Boolean): Boolean =
+        prefs.getBoolean(KEY_USE_DYNAMIC_COLOR, default)
+
     override fun save(
         sourceBase: Int,
         targetBase: Int,
         speedProgress: Float,
         delayAfterInputMs: Long,
-        isEridianMode: Boolean
+        isEridianMode: Boolean,
+        useDynamicColor: Boolean
     ) {
         prefs.edit()
             .putInt(KEY_SOURCE_BASE, sourceBase)
@@ -68,6 +74,7 @@ class SharedPrefsRadixPreferences(context: Context) : RadixPreferences {
                 delayAfterInputMs.coerceIn(MorphSpeedConfig.MIN_DELAY_MS, MorphSpeedConfig.MAX_DELAY_MS)
             )
             .putBoolean(KEY_ERIDIAN_MODE, isEridianMode)
+            .putBoolean(KEY_USE_DYNAMIC_COLOR, useDynamicColor)
             .apply()
     }
 
@@ -77,6 +84,7 @@ class SharedPrefsRadixPreferences(context: Context) : RadixPreferences {
         const val KEY_SPEED_PROGRESS = "speed_progress"
         const val KEY_DELAY_AFTER_INPUT_MS = "delay_after_input_ms"
         const val KEY_ERIDIAN_MODE = "eridian_mode"
+        const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
     }
 }
 
@@ -85,19 +93,22 @@ class InMemoryRadixPreferences(
     private var target: Int = 6,
     private var speedProgress: Float = SpeedPreset.FAST.progress,
     private var delayAfterInputMs: Long = MorphSpeedConfig.DEFAULT_DELAY_MS,
-    private var eridianMode: Boolean = false
+    private var eridianMode: Boolean = false,
+    private var useDynamicColor: Boolean = true
 ) : RadixPreferences {
     override fun getSourceBase(default: Int): Int = source
     override fun getTargetBase(default: Int): Int = target
     override fun getSpeedProgress(default: Float): Float = speedProgress
     override fun getDelayAfterInputMs(default: Long): Long = delayAfterInputMs
     override fun getEridianMode(default: Boolean): Boolean = eridianMode
+    override fun getUseDynamicColor(default: Boolean): Boolean = useDynamicColor
     override fun save(
         sourceBase: Int,
         targetBase: Int,
         speedProgress: Float,
         delayAfterInputMs: Long,
-        isEridianMode: Boolean
+        isEridianMode: Boolean,
+        useDynamicColor: Boolean
     ) {
         this.source = sourceBase
         this.target = targetBase
@@ -107,6 +118,7 @@ class InMemoryRadixPreferences(
             MorphSpeedConfig.MAX_DELAY_MS
         )
         this.eridianMode = isEridianMode
+        this.useDynamicColor = useDynamicColor
     }
 }
 
@@ -126,8 +138,10 @@ data class RadixUiState(
     val lockedDigitCount: Int = 0,
     val isMorphing: Boolean = false,
     val isEridianMode: Boolean = false,
+    val useDynamicColor: Boolean = true,
     val speedConfig: MorphSpeedConfig = MorphSpeedConfig(),
     val showSpeedSheet: Boolean = false,
+    val showSettingsSheet: Boolean = false,
     val activePicker: BasePickerTarget? = null,
     val statusNotice: String? = null
 ) {
@@ -144,6 +158,7 @@ class RadixViewModel(
             sourceBase = prefs.getSourceBase(10),
             targetBase = prefs.getTargetBase(6),
             isEridianMode = prefs.getEridianMode(false),
+            useDynamicColor = prefs.getUseDynamicColor(true),
             speedConfig = MorphSpeedConfig(
                 cyclingProgress = prefs.getSpeedProgress(SpeedPreset.FAST.progress),
                 delayAfterInputMs = prefs.getDelayAfterInputMs(MorphSpeedConfig.DEFAULT_DELAY_MS)
@@ -157,7 +172,8 @@ class RadixViewModel(
     fun onDigitTap(digit: Char) {
         val current = _uiState.value
         if (!BaseConverter.isValidCharForBase(digit, current.sourceBase)) return
-        if (current.inputText.length >= MAX_INPUT_LENGTH) return
+        val maxLen = BaseConverter.maxInputLengthForBase(current.sourceBase)
+        if (current.inputText.length >= maxLen) return
 
         val nextInput = current.inputText + digit.uppercaseChar()
         val startFrom = resolveStartTextForInputChange(current, nextInput)
@@ -193,8 +209,9 @@ class RadixViewModel(
         val trimmed = rawClipboard.trim()
         if (trimmed.isEmpty()) return
 
-        val sanitized = BaseConverter.sanitizeForBase(trimmed, current.sourceBase)
-            .take(MAX_INPUT_LENGTH)
+        val maxLen = BaseConverter.maxInputLengthForBase(current.sourceBase)
+        val sanitizedAll = BaseConverter.sanitizeForBase(trimmed, current.sourceBase)
+        val sanitized = sanitizedAll.take(maxLen)
 
         if (sanitized.isEmpty()) {
             _uiState.update {
@@ -203,10 +220,12 @@ class RadixViewModel(
             return
         }
 
-        val notice = if (sanitized.length < trimmed.length) {
-            "Filtered invalid characters for Base ${current.sourceBase}"
-        } else {
-            null
+        val notice = when {
+            sanitizedAll.length > maxLen ->
+                "Trimmed input to Base ${current.sourceBase} limit ($maxLen digits)"
+            sanitized.length < trimmed.length ->
+                "Filtered invalid characters for Base ${current.sourceBase}"
+            else -> null
         }
         val startFrom = resolveStartTextForInputChange(current, sanitized)
         updateConversion(
@@ -234,25 +253,36 @@ class RadixViewModel(
         _uiState.update { it.copy(showSpeedSheet = false) }
     }
 
+    fun onOpenSettingsSheet() {
+        _uiState.update { it.copy(showSettingsSheet = true) }
+    }
+
+    fun onDismissSettingsSheet() {
+        _uiState.update { it.copy(showSettingsSheet = false) }
+    }
+
+    fun onToggleDynamicColor() {
+        val current = _uiState.value
+        val next = !current.useDynamicColor
+        savePrefs(current.copy(useDynamicColor = next))
+        _uiState.update { it.copy(useDynamicColor = next) }
+    }
+
     fun onSelectBase(target: BasePickerTarget, newBase: Int) {
         val clamped = newBase.coerceIn(BaseConverter.MIN_BASE, BaseConverter.MAX_BASE)
         val current = _uiState.value
 
         when (target) {
             BasePickerTarget.SOURCE -> {
-                val filteredInput = BaseConverter.sanitizeForBase(current.inputText, clamped)
+                val maxLen = BaseConverter.maxInputLengthForBase(clamped)
+                val sanitized = BaseConverter.sanitizeForBase(current.inputText, clamped)
+                val filteredInput = sanitized.take(maxLen)
                 val notice = if (filteredInput.length < current.inputText.length) {
                     "Adjusted digits to fit Base $clamped"
                 } else {
                     null
                 }
-                prefs.save(
-                    clamped,
-                    current.targetBase,
-                    current.speedConfig.clampedProgress,
-                    current.speedConfig.initialDelayMs,
-                    current.isEridianMode
-                )
+                savePrefs(current.copy(sourceBase = clamped))
                 _uiState.update { it.copy(activePicker = null) }
                 val startFrom = resolveStartTextForInputChange(current, filteredInput)
                 updateConversion(
@@ -265,13 +295,7 @@ class RadixViewModel(
             }
 
             BasePickerTarget.TARGET -> {
-                prefs.save(
-                    current.sourceBase,
-                    clamped,
-                    current.speedConfig.clampedProgress,
-                    current.speedConfig.initialDelayMs,
-                    current.isEridianMode
-                )
+                savePrefs(current.copy(targetBase = clamped))
                 _uiState.update { it.copy(activePicker = null) }
                 val startFrom = current.displayedOutputText.ifEmpty { current.inputText }
                 updateConversion(
@@ -289,25 +313,27 @@ class RadixViewModel(
         val newSource = current.targetBase
         val newTarget = current.sourceBase
 
-        val nextInput = if (current.targetResultText.isNotEmpty()) {
+        val maxLen = BaseConverter.maxInputLengthForBase(newSource)
+        val rawNext = if (current.targetResultText.isNotEmpty()) {
             BaseConverter.sanitizeForBase(current.targetResultText, newSource)
         } else {
             BaseConverter.sanitizeForBase(current.inputText, newSource)
         }
+        val nextInput = rawNext.take(maxLen)
+        val notice = if (nextInput.length < rawNext.length) {
+            "Trimmed input to Base $newSource limit ($maxLen digits)"
+        } else {
+            null
+        }
 
-        prefs.save(
-            newSource,
-            newTarget,
-            current.speedConfig.clampedProgress,
-            current.speedConfig.initialDelayMs,
-            current.isEridianMode
-        )
+        savePrefs(current.copy(sourceBase = newSource, targetBase = newTarget))
         val startFrom = current.displayedOutputText.ifEmpty { nextInput }
         updateConversion(
             newInput = nextInput,
             sourceBase = newSource,
             targetBase = newTarget,
-            startFrom = startFrom
+            startFrom = startFrom,
+            notice = notice
         )
     }
 
@@ -315,26 +341,14 @@ class RadixViewModel(
         val current = _uiState.value
         if (current.targetBase != 6) return
         val next = !current.isEridianMode
-        prefs.save(
-            current.sourceBase,
-            current.targetBase,
-            current.speedConfig.clampedProgress,
-            current.speedConfig.initialDelayMs,
-            next
-        )
+        savePrefs(current.copy(isEridianMode = next))
         _uiState.update { it.copy(isEridianMode = next) }
     }
 
     fun onSelectSpeedPreset(preset: SpeedPreset) {
         val current = _uiState.value
         val nextConfig = current.speedConfig.copy(cyclingProgress = preset.progress)
-        prefs.save(
-            current.sourceBase,
-            current.targetBase,
-            nextConfig.clampedProgress,
-            nextConfig.initialDelayMs,
-            current.isEridianMode
-        )
+        savePrefs(current.copy(speedConfig = nextConfig))
         _uiState.update { it.copy(speedConfig = nextConfig) }
         if (current.inputText.isNotEmpty()) {
             replayAnimation()
@@ -344,26 +358,14 @@ class RadixViewModel(
     fun onSpeedProgressChange(progress: Float) {
         val current = _uiState.value
         val nextConfig = current.speedConfig.copy(cyclingProgress = progress)
-        prefs.save(
-            current.sourceBase,
-            current.targetBase,
-            nextConfig.clampedProgress,
-            nextConfig.initialDelayMs,
-            current.isEridianMode
-        )
+        savePrefs(current.copy(speedConfig = nextConfig))
         _uiState.update { it.copy(speedConfig = nextConfig) }
     }
 
     fun onSelectDelayPreset(preset: DelayPreset) {
         val current = _uiState.value
         val nextConfig = current.speedConfig.copy(delayAfterInputMs = preset.delayMs)
-        prefs.save(
-            current.sourceBase,
-            current.targetBase,
-            nextConfig.clampedProgress,
-            nextConfig.initialDelayMs,
-            current.isEridianMode
-        )
+        savePrefs(current.copy(speedConfig = nextConfig))
         _uiState.update { it.copy(speedConfig = nextConfig) }
         if (current.inputText.isNotEmpty()) {
             replayAnimation()
@@ -373,13 +375,7 @@ class RadixViewModel(
     fun onDelayChange(delayMs: Long) {
         val current = _uiState.value
         val nextConfig = current.speedConfig.copy(delayAfterInputMs = delayMs)
-        prefs.save(
-            current.sourceBase,
-            current.targetBase,
-            nextConfig.clampedProgress,
-            nextConfig.initialDelayMs,
-            current.isEridianMode
-        )
+        savePrefs(current.copy(speedConfig = nextConfig))
         _uiState.update { it.copy(speedConfig = nextConfig) }
     }
 
@@ -387,6 +383,17 @@ class RadixViewModel(
         if (_uiState.value.inputText.isNotEmpty()) {
             replayAnimation()
         }
+    }
+
+    private fun savePrefs(state: RadixUiState) {
+        prefs.save(
+            sourceBase = state.sourceBase,
+            targetBase = state.targetBase,
+            speedProgress = state.speedConfig.clampedProgress,
+            delayAfterInputMs = state.speedConfig.initialDelayMs,
+            isEridianMode = state.isEridianMode,
+            useDynamicColor = state.useDynamicColor
+        )
     }
 
     fun replayAnimation() {
@@ -509,8 +516,6 @@ class RadixViewModel(
     }
 
     companion object {
-        const val MAX_INPUT_LENGTH = 24
-
         fun factory(context: Context): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

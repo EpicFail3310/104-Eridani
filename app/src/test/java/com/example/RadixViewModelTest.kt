@@ -259,4 +259,43 @@ class RadixViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.uiState.value.isEridianActive)
     }
+
+    @Test
+    fun `max base 36 output can be entered back into base 2 without hitting 24-char cap`() = runTest {
+        val prefs = InMemoryRadixPreferences(source = 36, target = 2)
+        val vm = RadixViewModel(prefs)
+        val maxBase36 = "Z".repeat(com.example.domain.BaseConverter.BASE36_MAX_INPUT_LENGTH)
+
+        vm.onPaste(maxBase36)
+        advanceUntilIdle()
+        val binaryOutput = vm.uiState.value.targetResultText
+        assertTrue(binaryOutput.length > 100)
+
+        vm.onClear()
+        vm.onSelectBase(BasePickerTarget.SOURCE, 2)
+        vm.onSelectBase(BasePickerTarget.TARGET, 36)
+        advanceUntilIdle()
+
+        vm.onPaste(binaryOutput)
+        advanceUntilIdle()
+        assertEquals(binaryOutput, vm.uiState.value.inputText)
+        assertEquals(maxBase36, vm.uiState.value.targetResultText)
+    }
+
+    @Test
+    fun `dynamic color theme setting toggles and persists`() = runTest {
+        val prefs = InMemoryRadixPreferences(useDynamicColor = true)
+        val vm = RadixViewModel(prefs)
+
+        assertTrue(vm.uiState.value.useDynamicColor)
+        vm.onOpenSettingsSheet()
+        assertTrue(vm.uiState.value.showSettingsSheet)
+
+        vm.onToggleDynamicColor()
+        assertFalse(vm.uiState.value.useDynamicColor)
+        assertFalse(prefs.getUseDynamicColor())
+
+        vm.onDismissSettingsSheet()
+        assertFalse(vm.uiState.value.showSettingsSheet)
+    }
 }

@@ -5,9 +5,18 @@ import java.math.BigInteger
 object BaseConverter {
     const val MIN_BASE = 2
     const val MAX_BASE = 36
+    const val BASE36_MAX_INPUT_LENGTH = 24
     const val ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+    private val MAX_BASE36_VALUE: BigInteger =
+        BigInteger("Z".repeat(BASE36_MAX_INPUT_LENGTH), MAX_BASE)
+
     val STANDARD_BASES = listOf(2, 6, 8, 10, 12, 16, 32, 36)
+
+    fun maxInputLengthForBase(base: Int): Int {
+        val clamped = base.coerceIn(MIN_BASE, MAX_BASE)
+        return MAX_BASE36_VALUE.toString(clamped).length
+    }
 
     data class ConversionResult(
         val inputNormalized: String,

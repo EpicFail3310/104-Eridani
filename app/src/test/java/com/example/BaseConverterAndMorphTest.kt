@@ -141,4 +141,21 @@ class BaseConverterAndMorphTest {
         assertTrue(hyper.baseStepMs <= 8L)
         assertTrue(fast.lengthAdjustStepMs < fast.baseStepMs)
     }
+
+    @Test
+    fun `per-base input limits accommodate the largest 24-digit base 36 value in every base`() {
+        assertEquals(24, BaseConverter.maxInputLengthForBase(36))
+        val maxBase36 = "Z".repeat(BaseConverter.BASE36_MAX_INPUT_LENGTH)
+
+        for (targetBase in BaseConverter.MIN_BASE..BaseConverter.MAX_BASE) {
+            val converted = BaseConverter.convert(maxBase36, 36, targetBase).targetText
+            val limit = BaseConverter.maxInputLengthForBase(targetBase)
+            assertEquals(
+                "Limit for base $targetBase should match max base-36 converted length",
+                converted.length,
+                limit
+            )
+            assertTrue(limit >= 24)
+        }
+    }
 }

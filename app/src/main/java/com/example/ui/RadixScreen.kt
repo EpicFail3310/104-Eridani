@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.FilledTonalIconButton
@@ -56,6 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -76,6 +80,7 @@ import com.example.ui.components.AnimatedMorphDigits
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.EridianGlyph
 import com.example.ui.components.RadixKeypad
+import com.example.ui.components.SettingsSheet
 import com.example.ui.components.SpeedOptionsSheet
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
@@ -101,8 +106,8 @@ fun RadixScreen(
         }
     }
 
-    val primaryGlow = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-    val amberGlow = LocalRadixColors.current.morphHighlight.copy(alpha = 0.06f)
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val accentColor = LocalRadixColors.current.morphHighlight
 
     Scaffold(
         modifier = modifier
@@ -145,18 +150,22 @@ fun RadixScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    drawCircle(
+                    drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(primaryGlow, androidx.compose.ui.graphics.Color.Transparent),
-                            center = Offset(size.width * 0.15f, size.height * 0.1f),
-                            radius = size.maxDimension * 0.6f
+                            0.0f to primaryColor.copy(alpha = 0.045f),
+                            0.45f to primaryColor.copy(alpha = 0.015f),
+                            1.0f to Color.Transparent,
+                            center = Offset(size.width * 0.12f, size.height * 0.08f),
+                            radius = size.maxDimension * 0.8f
                         )
                     )
-                    drawCircle(
+                    drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(amberGlow, androidx.compose.ui.graphics.Color.Transparent),
-                            center = Offset(size.width * 0.88f, size.height * 0.42f),
-                            radius = size.maxDimension * 0.5f
+                            0.0f to accentColor.copy(alpha = 0.035f),
+                            0.45f to accentColor.copy(alpha = 0.01f),
+                            1.0f to Color.Transparent,
+                            center = Offset(size.width * 0.92f, size.height * 0.45f),
+                            radius = size.maxDimension * 0.75f
                         )
                     )
                 }
@@ -186,7 +195,8 @@ fun RadixScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             HeaderBar(
-                                onOpenSpeed = viewModel::onOpenSpeedSheet
+                                onOpenSpeed = viewModel::onOpenSpeedSheet,
+                                onOpenSettings = viewModel::onOpenSettingsSheet
                             )
                             ConverterWorkspace(
                                 uiState = uiState,
@@ -241,7 +251,8 @@ fun RadixScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             HeaderBar(
-                                onOpenSpeed = viewModel::onOpenSpeedSheet
+                                onOpenSpeed = viewModel::onOpenSpeedSheet,
+                                onOpenSettings = viewModel::onOpenSettingsSheet
                             )
                             ConverterWorkspace(
                                 uiState = uiState,
@@ -307,11 +318,19 @@ fun RadixScreen(
             onDismiss = viewModel::onDismissSpeedSheet
         )
     }
+    if (uiState.showSettingsSheet) {
+        SettingsSheet(
+            useDynamicColor = uiState.useDynamicColor,
+            onToggleDynamicColor = viewModel::onToggleDynamicColor,
+            onDismiss = viewModel::onDismissSettingsSheet
+        )
+    }
 }
 
 @Composable
 private fun HeaderBar(
-    onOpenSpeed: () -> Unit
+    onOpenSpeed: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val extendedColors = LocalRadixColors.current
     Row(
@@ -352,37 +371,65 @@ private fun HeaderBar(
             }
         }
 
-        Surface(
-            onClick = onOpenSpeed,
-            shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, extendedColors.cardBorder),
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("speed_button")
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Surface(
+                onClick = onOpenSpeed,
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extendedColors.cardBorder),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("speed_button")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Speed,
-                    contentDescription = stringResource(R.string.speed_label),
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = stringResource(R.string.speed_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Speed,
+                        contentDescription = stringResource(R.string.speed_label),
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = stringResource(R.string.speed_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onOpenSettings,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, extendedColors.cardBorder),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("settings_button")
+            ) {
+                Box(
+                    modifier = Modifier.padding(9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = stringResource(R.string.settings_label),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConverterWorkspace(
     uiState: RadixUiState,
@@ -436,11 +483,10 @@ private fun ConverterWorkspace(
                     }
                 }
 
-                // Input Value Row
+                // Input Value Row (wraps cleanly for long multi-base values, matching output spacing)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .testTag("input_display")
                 ) {
                     if (uiState.inputText.isEmpty()) {
@@ -463,7 +509,16 @@ private fun ConverterWorkspace(
                             uiState.inputText.length <= 10 -> 1.5.dp
                             else -> 0.5.dp
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val caretHeight = when {
+                            uiState.inputText.length <= 8 -> 32.dp
+                            uiState.inputText.length <= 13 -> 26.dp
+                            else -> 22.dp
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             uiState.inputText.forEach { ch ->
                                 Box(
                                     modifier = Modifier
@@ -486,11 +541,12 @@ private fun ConverterWorkspace(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(3.dp))
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.CenterVertically)
+                                    .padding(start = 3.dp)
                                     .width(2.5.dp)
-                                    .height(28.dp)
+                                    .height(caretHeight)
                                     .clip(RoundedCornerShape(2.dp))
                                     .background(MaterialTheme.colorScheme.primary)
                             )
