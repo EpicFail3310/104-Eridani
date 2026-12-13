@@ -1,0 +1,262 @@
+package com.example
+
+import com.example.domain.DelayPreset
+import com.example.domain.MorphSpeedConfig
+import com.example.domain.SpeedPreset
+import com.example.ui.BasePickerTarget
+import com.example.ui.InMemoryRadixPreferences
+import com.example.ui.RadixViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RadixViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `typing 10 from empty or matching output repeats 10 first then morphs to 14, while diverged output morphs from 14`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 10,
+                target = 6,
+                speedProgress = speed.clampedProgress
+            )
+        )
+
+        vm.onDigitTap('1')
+        advanceUntilIdle()
+        assertEquals("1", vm.uiState.value.displayedOutputText)
+
+        // Output ("1") matches input ("1"), so tapping '0' repeats "10" first, then morphs 11..14
+        val observedFrames = mutableListOf<String>()
+        vm.onDigitTap('0')
+
+        testDispatcher.scheduler.runCurrent()
+        observedFrames += vm.uiState.value.displayedOutputText
+        advanceTimeBy(speed.initialDelayMs - 20)
+        assertEquals("10", vm.uiState.value.displayedOutputText)
+
+        advanceTimeBy(21)
+        observedFrames += vm.uiState.value.displayedOutputText
+
+        repeat(6) {
+            advanceTimeBy(speed.baseStepMs)
+            val text = vm.uiState.value.displayedOutputText
+            if (observedFrames.lastOrNull() != text) {
+                observedFrames += text
+            }
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf("10", "11", "12", "13", "14"), observedFrames)
+        assertFalse(vm.uiState.value.isMorphing)
+        assertEquals("14", vm.uiState.value.targetResultText)
+
+        // Output ("14") now differs from input ("10"), so tapping '5' starts from "14"
+        vm.onDigitTap('5')
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("14", vm.uiState.value.displayedOutputText)
+        advanceUntilIdle()
+        assertEquals("253", vm.uiState.value.displayedOutputText)
+
+        // Erasing digits one by one back to empty and re-typing "25" mirrors "25" first
+        vm.onBackspace()
+        advanceUntilIdle()
+        vm.onBackspace()
+        advanceUntilIdle()
+        vm.onBackspace()
+        advanceUntilIdle()
+        assertEquals("", vm.uiState.value.displayedOutputText)
+
+        vm.onDigitTap('2')
+        advanceUntilIdle()
+        vm.onDigitTap('5')
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("25", vm.uiState.value.displayedOutputText)
+        advanceUntilIdle()
+        assertEquals("41", vm.uiState.value.displayedOutputText)
+    }
+
+    @Test
+    fun `interrupting an active morph after clear continues from current displayed output`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 10,
+                target = 6,
+                speedProgress = speed.clampedProgress
+            )
+        )
+
+        // Clear input, enter '9' (base 6 = "13"), let it start morphing past initial delay
+        vm.onClear()
+        vm.onDigitTap('9')
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("9", vm.uiState.value.displayedOutputText)
+
+        // Advance into morphing (past initialDelayMs + 2 steps so output is mid-morph, e.g. "80")
+        advanceTimeBy(speed.initialDelayMs + speed.lengthAdjustStepMs + speed.baseStepMs + 1)
+        val midMorphOutput = vm.uiState.value.displayedOutputText
+        assertTrue(vm.uiState.value.isMorphing)
+        assertTrue(midMorphOutput != "9")
+
+        // Input '5' while morphing: should keep midMorphOutput at frame 0, NOT snap back to "95"
+        vm.onDigitTap('5')
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(midMorphOutput, vm.uiState.value.displayedOutputText)
+
+        advanceUntilIdle()
+        assertEquals("235", vm.uiState.value.displayedOutputText)
+    }
+
+    @Test
+    fun `changing target base starts morph from existing output value instead of input`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 10,
+                target = 6,
+                speedProgress = speed.clampedProgress
+            )
+        )
+
+        vm.onDigitTap('1')
+        vm.onDigitTap('0')
+        advanceUntilIdle()
+        assertEquals("14", vm.uiState.value.displayedOutputText)
+
+        // Change target base from 6 to 8 (10 in base 8 = 12). Should start at "14", NOT "10"
+        val observedFrames = mutableListOf<String>()
+        vm.onSelectBase(BasePickerTarget.TARGET, 8)
+        testDispatcher.scheduler.runCurrent()
+        observedFrames += vm.uiState.value.displayedOutputText
+
+        advanceTimeBy(speed.initialDelayMs + 1)
+        observedFrames += vm.uiState.value.displayedOutputText
+
+        repeat(4) {
+            advanceTimeBy(speed.baseStepMs)
+            val text = vm.uiState.value.displayedOutputText
+            if (observedFrames.lastOrNull() != text) {
+                observedFrames += text
+            }
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf("14", "13", "12"), observedFrames)
+        assertEquals("12", vm.uiState.value.targetResultText)
+    }
+
+    @Test
+    fun `speed options sheet updates cycling speed and delay after input independently`() = runTest {
+        val vm = RadixViewModel(InMemoryRadixPreferences())
+        assertEquals(400L, vm.uiState.value.speedConfig.initialDelayMs)
+        assertEquals(DelayPreset.DEFAULT, vm.uiState.value.speedConfig.activeDelayPreset)
+
+        vm.onOpenSpeedSheet()
+        assertTrue(vm.uiState.value.showSpeedSheet)
+
+        vm.onSelectSpeedPreset(SpeedPreset.HYPER)
+        assertEquals(SpeedPreset.HYPER, vm.uiState.value.speedConfig.activeSpeedPreset)
+        assertEquals(400L, vm.uiState.value.speedConfig.initialDelayMs)
+
+        vm.onSelectDelayPreset(DelayPreset.LONG)
+        assertEquals(900L, vm.uiState.value.speedConfig.initialDelayMs)
+        assertEquals(SpeedPreset.HYPER, vm.uiState.value.speedConfig.activeSpeedPreset)
+
+        vm.onSpeedProgressChange(0.35f)
+        assertEquals(0.35f, vm.uiState.value.speedConfig.clampedProgress, 0.001f)
+
+        vm.onDelayChange(225L)
+        assertEquals(225L, vm.uiState.value.speedConfig.initialDelayMs)
+
+        vm.onDismissSpeedSheet()
+        assertFalse(vm.uiState.value.showSpeedSheet)
+    }
+
+    @Test
+    fun `swapping bases converts using target output and updates base pair`() = runTest {
+        val vm = RadixViewModel(InMemoryRadixPreferences(source = 10, target = 6))
+        vm.onDigitTap('1')
+        vm.onDigitTap('0')
+        advanceUntilIdle()
+        assertEquals("14", vm.uiState.value.targetResultText)
+
+        vm.onSwapBases()
+        advanceUntilIdle()
+
+        assertEquals(6, vm.uiState.value.sourceBase)
+        assertEquals(10, vm.uiState.value.targetBase)
+        assertEquals("14", vm.uiState.value.inputText)
+        assertEquals("10", vm.uiState.value.targetResultText)
+    }
+
+    @Test
+    fun `switching to narrower source base filters out invalid digits`() = runTest {
+        val vm = RadixViewModel(InMemoryRadixPreferences(source = 16, target = 10))
+        vm.onDigitTap('F')
+        vm.onDigitTap('9')
+        vm.onDigitTap('1')
+        advanceUntilIdle()
+
+        vm.onSelectBase(BasePickerTarget.SOURCE, 2)
+        advanceUntilIdle()
+
+        assertEquals("1", vm.uiState.value.inputText)
+        assertTrue(vm.uiState.value.statusNotice != null)
+    }
+
+    @Test
+    fun `selecting custom base 23 works accurately`() = runTest {
+        val vm = RadixViewModel(InMemoryRadixPreferences(source = 10, target = 23))
+        vm.onDigitTap('4')
+        vm.onDigitTap('6')
+        advanceUntilIdle()
+
+        assertEquals("20", vm.uiState.value.targetResultText)
+    }
+
+    @Test
+    fun `eridian mode toggles when target base is 6 and deactivates on other bases`() = runTest {
+        val vm = RadixViewModel(InMemoryRadixPreferences(source = 10, target = 6))
+        assertFalse(vm.uiState.value.isEridianActive)
+
+        vm.onToggleEridianMode()
+        assertTrue(vm.uiState.value.isEridianMode)
+        assertTrue(vm.uiState.value.isEridianActive)
+
+        // Switching target base to 8 turns off active Eridian rendering
+        vm.onSelectBase(BasePickerTarget.TARGET, 8)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isEridianActive)
+
+        // Switching back to base 6 restores Eridian rendering
+        vm.onSelectBase(BasePickerTarget.TARGET, 6)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.isEridianActive)
+    }
+}

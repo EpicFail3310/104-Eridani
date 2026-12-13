@@ -1,0 +1,25 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.RadixScreen
+import com.example.ui.RadixViewModel
+import com.example.ui.theme.RadixTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            RadixTheme {
+                val vm: RadixViewModel = viewModel(
+                    factory = RadixViewModel.factory(applicationContext)
+                )
+                RadixScreen(viewModel = vm)
+            }
+        }
+    }
+}

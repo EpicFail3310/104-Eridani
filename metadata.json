@@ -1,0 +1,6 @@
+{
+  "name": "Radix",
+  "description": "Precision number base converter supporting any radix from base 2 to base 36 with animated digit-by-digit conversion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
