@@ -28,31 +28,40 @@ data class RadixExtendedColors(
 val LocalRadixColors = staticCompositionLocalOf {
     RadixExtendedColors(
         cardBorder = LightBorder,
-        morphHighlight = LightAccentAmber,
-        morphHighlightContainer = LightAccentAmberContainer,
-        lockedAccent = LightLockedGreen,
-        morphGrey = Color(0xFFB0BAC8),
-        activeMorphGrey = Color(0xFF5D6C82),
+        morphHighlight = LightTertiary,
+        morphHighlightContainer = LightTertiaryContainer,
+        lockedAccent = LightPrimary,
+        morphGrey = Color(0xFFA8ACB3),
+        activeMorphGrey = Color(0xFF5C6068),
         lockedDigit = LightInk
     )
 }
 
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
-    onPrimary = DarkBackground,
+    onPrimary = DarkOnPrimary,
     primaryContainer = DarkPrimaryContainer,
     onPrimaryContainer = DarkOnPrimaryContainer,
-    secondary = DarkAccentAmber,
-    onSecondary = DarkBackground,
-    secondaryContainer = DarkAccentAmberContainer,
-    onSecondaryContainer = DarkAccentAmber,
+    secondary = DarkSecondary,
+    onSecondary = DarkOnSecondary,
+    secondaryContainer = DarkSecondaryContainer,
+    onSecondaryContainer = DarkOnSecondaryContainer,
+    tertiary = DarkTertiary,
+    tertiaryContainer = DarkTertiaryContainer,
     background = DarkBackground,
     onBackground = DarkInk,
     surface = DarkSurface,
     onSurface = DarkInk,
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkInkMuted,
-    outline = DarkBorder
+    outline = DarkOutline,
+    outlineVariant = DarkBorder,
+    surfaceTint = DarkPrimary,
+    surfaceContainerLowest = Color(0xFF0C0E13),
+    surfaceContainerLow = Color(0xFF191C22),
+    surfaceContainer = Color(0xFF1D2026),
+    surfaceContainerHigh = Color(0xFF282A30),
+    surfaceContainerHighest = Color(0xFF33353B)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -60,17 +69,26 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = LightPrimaryContainer,
     onPrimaryContainer = LightOnPrimaryContainer,
-    secondary = LightAccentAmber,
+    secondary = LightSecondary,
     onSecondary = Color.White,
-    secondaryContainer = LightAccentAmberContainer,
-    onSecondaryContainer = LightAccentAmber,
+    secondaryContainer = LightSecondaryContainer,
+    onSecondaryContainer = LightOnSecondaryContainer,
+    tertiary = LightTertiary,
+    tertiaryContainer = LightTertiaryContainer,
     background = LightBackground,
     onBackground = LightInk,
     surface = LightSurface,
     onSurface = LightInk,
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightInkMuted,
-    outline = LightBorder
+    outline = LightOutline,
+    outlineVariant = LightBorder,
+    surfaceTint = LightPrimary,
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F3FA),
+    surfaceContainer = Color(0xFFEDEDF4),
+    surfaceContainerHigh = Color(0xFFE7E8EE),
+    surfaceContainerHighest = Color(0xFFE2E2E9)
 )
 
 @Composable
@@ -110,20 +128,20 @@ fun RadixTheme(
         )
         darkTheme -> RadixExtendedColors(
             cardBorder = DarkBorder,
-            morphHighlight = DarkAccentAmber,
-            morphHighlightContainer = DarkAccentAmberContainer,
-            lockedAccent = DarkLockedGreen,
-            morphGrey = Color(0xFF5B6779),
-            activeMorphGrey = Color(0xFFB4C0D0),
+            morphHighlight = DarkTertiary,
+            morphHighlightContainer = DarkTertiaryContainer,
+            lockedAccent = DarkPrimary,
+            morphGrey = Color(0xFF6E7177),
+            activeMorphGrey = Color(0xFFB8BCC2),
             lockedDigit = Color.White
         )
         else -> RadixExtendedColors(
             cardBorder = LightBorder,
-            morphHighlight = LightAccentAmber,
-            morphHighlightContainer = LightAccentAmberContainer,
-            lockedAccent = LightLockedGreen,
-            morphGrey = Color(0xFFB0BAC8),
-            activeMorphGrey = Color(0xFF5D6C82),
+            morphHighlight = LightTertiary,
+            morphHighlightContainer = LightTertiaryContainer,
+            lockedAccent = LightPrimary,
+            morphGrey = Color(0xFFA8ACB3),
+            activeMorphGrey = Color(0xFF5C6068),
             lockedDigit = LightInk
         )
     }
