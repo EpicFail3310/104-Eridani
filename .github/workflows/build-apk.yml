@@ -3,7 +3,11 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, master]
+    tags: ['v*']
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -30,11 +34,33 @@ jobs:
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build debug APK
+      - name: Build APK
         run: gradle assembleDebug
 
-      - name: Upload APK
+      - name: Prepare APK for Release
+        run: cp app/build/outputs/apk/debug/app-debug.apk Radix.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: radix-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Radix.apk
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="build-${GITHUB_RUN_NUMBER}"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Radix.apk --clobber
+          else
+            gh release create "$TAG" Radix.apk \
+              --title "Radix $TAG" \
+              --notes "Automated APK build from commit ${GITHUB_SHA::7}" \
+              --latest
+          fi
