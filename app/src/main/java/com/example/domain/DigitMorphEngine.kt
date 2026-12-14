@@ -82,6 +82,7 @@ data class MorphFrame(
     val text: String,
     val activeIndex: Int,
     val lockedCount: Int,
+    val eridianMask: List<Boolean> = emptyList(),
     val isInitial: Boolean = false,
     val isFinal: Boolean = false,
     val isFastLengthStep: Boolean = false
@@ -92,6 +93,7 @@ object DigitMorphEngine {
     private data class DigitAction(
         val index: Int,
         val newChar: Char,
+        val newEridian: Boolean,
         val lockedCountAfter: Int,
         val isMutation: Boolean
     )
@@ -103,13 +105,17 @@ object DigitMorphEngine {
      *   at [MorphSpeedConfig.lengthAdjustStepMs].
      * - If [targetText] has fewer digits than [startText], removes excess digits one by one
      *   from the last digit to the first at the same [MorphSpeedConfig.lengthAdjustStepMs] speed.
+     * - When [targetIsEridian] is true, each human digit flips into Eridian numerology on its
+     *   first morph step toward the target digit (or sequentially one by one if values already match).
      * - Skips intermediate digits when [stride] > 1 (Turbo/Hyper speeds).
      */
     fun buildMorphFrames(
         startText: String,
         targetText: String,
         maxStepsPerDigit: Int = 10,
-        stride: Int = 1
+        stride: Int = 1,
+        startEridianMask: List<Boolean> = emptyList(),
+        targetIsEridian: Boolean = false
     ): List<MorphFrame> {
         if (targetText.isEmpty()) {
             return listOf(
@@ -117,6 +123,7 @@ object DigitMorphEngine {
                     text = "",
                     activeIndex = -1,
                     lockedCount = 0,
+                    eridianMask = emptyList(),
                     isInitial = true,
                     isFinal = true
                 )
@@ -124,12 +131,18 @@ object DigitMorphEngine {
         }
 
         val initial = startText.ifEmpty { targetText }
-        if (initial == targetText) {
+        val initialMask = List(initial.length) { idx ->
+            startEridianMask.getOrElse(idx) { false }
+        }
+        val targetMask = List(targetText.length) { targetIsEridian }
+
+        if (initial == targetText && initialMask == targetMask) {
             return listOf(
                 MorphFrame(
                     text = targetText,
                     activeIndex = -1,
                     lockedCount = targetText.length,
+                    eridianMask = targetMask,
                     isInitial = true,
                     isFinal = true
                 )
@@ -138,23 +151,28 @@ object DigitMorphEngine {
 
         val frames = mutableListOf<MorphFrame>()
         val working = initial.toMutableList()
+        val workingEridian = initialMask.toMutableList()
 
         // Frame 0: initial number before any transformation begins
         frames += MorphFrame(
             text = working.joinToString(""),
             activeIndex = -1,
             lockedCount = 0,
+            eridianMask = workingEridian.toList(),
             isInitial = true,
             isFinal = false
         )
 
         // 1. If output needs more digits, add zeroes to the back one by one quickly
+        val padAsEridian = targetIsEridian && workingEridian.isNotEmpty() && workingEridian.all { it }
         while (working.size < targetText.length) {
             working.add('0')
+            workingEridian.add(padAsEridian)
             frames += MorphFrame(
                 text = working.joinToString(""),
                 activeIndex = working.lastIndex,
                 lockedCount = 0,
+                eridianMask = workingEridian.toList(),
                 isFastLengthStep = true
             )
         }
@@ -165,6 +183,7 @@ object DigitMorphEngine {
         for (i in targetText.indices) {
             val goalChar = targetText[i]
             val startChar = working[i]
+            val startEridian = workingEridian[i]
             if (startChar != goalChar) {
                 val steps = buildCharSteps(
                     from = startChar,
@@ -174,17 +193,29 @@ object DigitMorphEngine {
                 )
                 steps.forEachIndexed { idx, ch ->
                     val isLastForDigit = idx == steps.lastIndex
+                    val stepEridian = targetIsEridian && ch in '0'..'5'
                     actions += DigitAction(
                         index = i,
                         newChar = ch,
+                        newEridian = stepEridian,
                         lockedCountAfter = if (isLastForDigit) i + 1 else i,
                         isMutation = true
                     )
                 }
+            } else if (startEridian != targetIsEridian) {
+                // Digit value matches, but needs sequential human <-> Eridian flip
+                actions += DigitAction(
+                    index = i,
+                    newChar = goalChar,
+                    newEridian = targetIsEridian,
+                    lockedCountAfter = i,
+                    isMutation = true
+                )
             } else if (excessToRemove > 0) {
                 actions += DigitAction(
                     index = i,
                     newChar = goalChar,
+                    newEridian = targetIsEridian,
                     lockedCountAfter = i + 1,
                     isMutation = false
                 )
@@ -197,25 +228,33 @@ object DigitMorphEngine {
         actions.forEachIndexed { actionIdx, action ->
             if (action.index < working.size) {
                 working[action.index] = action.newChar
+                workingEridian[action.index] = action.newEridian
             }
 
             if (!action.isMutation && working.size > targetText.length) {
                 // Pure lock checkpoint while shrinking: drop one trailing digit rapidly
                 working.removeAt(working.lastIndex)
+                workingEridian.removeAt(workingEridian.lastIndex)
                 frames += MorphFrame(
                     text = working.joinToString(""),
                     activeIndex = action.index.coerceAtMost(working.lastIndex.coerceAtLeast(0)),
                     lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
+                    eridianMask = workingEridian.toList(),
                     isFastLengthStep = true
                 )
             } else {
                 val nextText = working.joinToString("")
+                val nextMask = workingEridian.toList()
                 val prev = frames.last()
-                if (nextText != prev.text || action.lockedCountAfter != prev.lockedCount) {
+                if (nextText != prev.text ||
+                    action.lockedCountAfter != prev.lockedCount ||
+                    nextMask != prev.eridianMask
+                ) {
                     frames += MorphFrame(
                         text = nextText,
                         activeIndex = action.index.coerceAtMost(working.lastIndex.coerceAtLeast(0)),
-                        lockedCount = action.lockedCountAfter.coerceAtMost(working.size)
+                        lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
+                        eridianMask = nextMask
                     )
                 }
             }
@@ -229,10 +268,12 @@ object DigitMorphEngine {
                     val remainingLockCheckpoints = actions.drop(actionIdx + 1).count { !it.isMutation }
                     if (working.size - targetText.length <= remainingLockCheckpoints) break
                     working.removeAt(working.lastIndex)
+                    workingEridian.removeAt(workingEridian.lastIndex)
                     frames += MorphFrame(
                         text = working.joinToString(""),
                         activeIndex = working.lastIndex.coerceAtLeast(0),
                         lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
+                        eridianMask = workingEridian.toList(),
                         isFastLengthStep = true
                     )
                 }
@@ -242,21 +283,28 @@ object DigitMorphEngine {
         // Safety drain for any remaining excess trailing digits at fast speed
         while (working.size > targetText.length) {
             working.removeAt(working.lastIndex)
+            workingEridian.removeAt(workingEridian.lastIndex)
             frames += MorphFrame(
                 text = working.joinToString(""),
                 activeIndex = working.lastIndex.coerceAtLeast(0),
                 lockedCount = targetText.length.coerceAtMost(working.size),
+                eridianMask = workingEridian.toList(),
                 isFastLengthStep = true
             )
         }
 
-        // Mark final frame cleanly
+        // Mark final frame cleanly (keep last active highlight frame intact when flipping final digit)
         val last = frames.lastOrNull()
-        if (last == null || last.text != targetText) {
+        if (last == null ||
+            last.text != targetText ||
+            last.eridianMask != targetMask ||
+            (last.activeIndex >= 0 && last.lockedCount <= last.activeIndex)
+        ) {
             frames += MorphFrame(
                 text = targetText,
                 activeIndex = -1,
                 lockedCount = targetText.length,
+                eridianMask = targetMask,
                 isInitial = false,
                 isFinal = true
             )
@@ -264,6 +312,7 @@ object DigitMorphEngine {
             frames[frames.lastIndex] = last.copy(
                 activeIndex = -1,
                 lockedCount = targetText.length,
+                eridianMask = targetMask,
                 isFinal = true
             )
         }

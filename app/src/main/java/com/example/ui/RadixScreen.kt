@@ -233,7 +233,11 @@ fun RadixScreen(
                                 sourceBase = uiState.sourceBase,
                                 onDigitTap = viewModel::onDigitTap,
                                 onBackspace = viewModel::onBackspace,
-                                onClear = viewModel::onClear
+                                onClear = viewModel::onClear,
+                                isSourceEridianInput = uiState.isSourceEridianInput,
+                                onSelectSourceEridianInput = viewModel::onSetSourceEridianInput,
+                                isQwertyBase36 = uiState.isQwertyBase36,
+                                onToggleQwertyBase36 = viewModel::onToggleQwertyBase36
                             )
                         }
                     }
@@ -285,7 +289,11 @@ fun RadixScreen(
                             sourceBase = uiState.sourceBase,
                             onDigitTap = viewModel::onDigitTap,
                             onBackspace = viewModel::onBackspace,
-                            onClear = viewModel::onClear
+                            onClear = viewModel::onClear,
+                            isSourceEridianInput = uiState.isSourceEridianInput,
+                            onSelectSourceEridianInput = viewModel::onSetSourceEridianInput,
+                            isQwertyBase36 = uiState.isQwertyBase36,
+                            onToggleQwertyBase36 = viewModel::onToggleQwertyBase36
                         )
                     }
                 }
@@ -322,6 +330,8 @@ fun RadixScreen(
         SettingsSheet(
             useDynamicColor = uiState.useDynamicColor,
             onToggleDynamicColor = viewModel::onToggleDynamicColor,
+            isQwertyBase36 = uiState.isQwertyBase36,
+            onToggleQwertyBase36 = viewModel::onToggleQwertyBase36,
             onDismiss = viewModel::onDismissSettingsSheet
         )
     }
@@ -490,14 +500,33 @@ private fun ConverterWorkspace(
                         .testTag("input_display")
                 ) {
                     if (uiState.inputText.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.input_placeholder),
-                            fontFamily = OxaniumFontFamily,
-                            fontSize = 38.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = extendedColors.morphGrey.copy(alpha = 0.45f),
-                            modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 2.dp)
-                        )
+                        if (uiState.isSourceEridianActive) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EridianGlyph(
+                                    digit = '0',
+                                    color = extendedColors.morphGrey.copy(alpha = 0.45f),
+                                    fontSize = 38.sp
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = stringResource(R.string.input_placeholder),
+                                fontFamily = OxaniumFontFamily,
+                                fontSize = 38.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = extendedColors.morphGrey.copy(alpha = 0.45f),
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontFamily = OxaniumFontFamily,
+                                    fontSize = 38.sp,
+                                    lineHeight = 38.sp * 1.15f,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 2.dp)
+                            )
+                        }
                     } else {
                         val inputSize = when {
                             uiState.inputText.length <= 8 -> 38.sp
@@ -526,19 +555,27 @@ private fun ConverterWorkspace(
                                         .padding(horizontal = 2.dp, vertical = 2.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = ch.toString(),
-                                        fontFamily = OxaniumFontFamily,
-                                        fontSize = inputSize,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = extendedColors.lockedDigit,
-                                        style = MaterialTheme.typography.displaySmall.copy(
+                                    if (uiState.isSourceEridianActive && ch in '0'..'5') {
+                                        EridianGlyph(
+                                            digit = ch,
+                                            color = extendedColors.lockedDigit,
+                                            fontSize = inputSize
+                                        )
+                                    } else {
+                                        Text(
+                                            text = ch.toString(),
                                             fontFamily = OxaniumFontFamily,
                                             fontSize = inputSize,
-                                            lineHeight = inputSize * 1.15f,
-                                            fontFeatureSettings = "tnum"
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = extendedColors.lockedDigit,
+                                            style = MaterialTheme.typography.displaySmall.copy(
+                                                fontFamily = OxaniumFontFamily,
+                                                fontSize = inputSize,
+                                                lineHeight = inputSize * 1.15f,
+                                                fontFeatureSettings = "tnum"
+                                            )
                                         )
-                                    )
+                                    }
                                 }
                             }
                             Box(
@@ -554,13 +591,20 @@ private fun ConverterWorkspace(
                     }
                 }
 
+                val sourceHint = when {
+                    uiState.isSourceEridianActive && uiState.inputText.isNotEmpty() ->
+                        stringResource(R.string.human_base6_equivalent, uiState.inputText)
+                    uiState.isSourceEridianActive ->
+                        "${stringResource(R.string.digit_range_hint, BaseConverter.validDigitsHint(uiState.sourceBase))} • ${stringResource(R.string.eridian_mode_label)}"
+                    else ->
+                        stringResource(R.string.digit_range_hint, BaseConverter.validDigitsHint(uiState.sourceBase))
+                }
                 Text(
-                    text = stringResource(
-                        R.string.digit_range_hint,
-                        BaseConverter.validDigitsHint(uiState.sourceBase)
-                    ),
+                    text = sourceHint,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -702,7 +746,8 @@ private fun ConverterWorkspace(
                     activeMorphIndex = uiState.activeMorphIndex,
                     lockedDigitCount = uiState.lockedDigitCount,
                     isMorphing = uiState.isMorphing,
-                    isEridianActive = uiState.isEridianActive
+                    isEridianActive = uiState.isEridianActive,
+                    eridianMask = uiState.displayedEridianMask
                 )
 
                 // Eridian Base-6 Toggle (visible only when converting to Base 6)

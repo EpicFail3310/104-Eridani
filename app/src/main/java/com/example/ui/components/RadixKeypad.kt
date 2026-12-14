@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -47,7 +48,11 @@ fun RadixKeypad(
     onDigitTap: (Char) -> Unit,
     onBackspace: () -> Unit,
     onClear: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSourceEridianInput: Boolean = false,
+    onSelectSourceEridianInput: (Boolean) -> Unit = {},
+    isQwertyBase36: Boolean = false,
+    onToggleQwertyBase36: () -> Unit = {}
 ) {
     var page by remember(sourceBase) {
         mutableStateOf(KeypadPage.DIGITS)
@@ -57,28 +62,78 @@ fun RadixKeypad(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // For bases 17..36, offer a clean 0-9 / A-Z page toggle so every button stays >= 48dp
-        if (sourceBase > 16) {
+        if (sourceBase == 6) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PageTogglePill(
-                    label = stringResource(R.string.key_group_digits),
-                    selected = page == KeypadPage.DIGITS,
-                    onClick = { page = KeypadPage.DIGITS },
+                    label = stringResource(R.string.key_group_senary),
+                    selected = !isSourceEridianInput,
+                    onClick = { onSelectSourceEridianInput(false) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("keypad_tab_digits")
                 )
                 PageTogglePill(
-                    label = stringResource(R.string.key_group_letters),
-                    selected = page == KeypadPage.LETTERS,
-                    onClick = { page = KeypadPage.LETTERS },
+                    label = stringResource(R.string.key_group_eridian),
+                    selected = isSourceEridianInput,
+                    onClick = { onSelectSourceEridianInput(true) },
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("keypad_tab_letters")
+                        .testTag("keypad_tab_eridian")
                 )
+            }
+        } else if (sourceBase > 16) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (sourceBase == BaseConverter.MAX_BASE && isQwertyBase36) {
+                    PageTogglePill(
+                        label = "${stringResource(R.string.key_group_digits)} / ${stringResource(R.string.key_group_letters)}",
+                        selected = false,
+                        onClick = onToggleQwertyBase36,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("keypad_grid_toggle")
+                    )
+                    PageTogglePill(
+                        label = stringResource(R.string.qwerty_keyboard_label),
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("keypad_qwerty_toggle")
+                    )
+                } else {
+                    PageTogglePill(
+                        label = stringResource(R.string.key_group_digits),
+                        selected = page == KeypadPage.DIGITS,
+                        onClick = { page = KeypadPage.DIGITS },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("keypad_tab_digits")
+                    )
+                    PageTogglePill(
+                        label = stringResource(R.string.key_group_letters),
+                        selected = page == KeypadPage.LETTERS,
+                        onClick = { page = KeypadPage.LETTERS },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("keypad_tab_letters")
+                    )
+                    if (sourceBase == BaseConverter.MAX_BASE) {
+                        PageTogglePill(
+                            label = stringResource(R.string.qwerty_keyboard_label),
+                            selected = false,
+                            onClick = onToggleQwertyBase36,
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .testTag("keypad_qwerty_toggle")
+                        )
+                    }
+                }
             }
         } else if (sourceBase > 10) {
             // For bases 11..16 (like Hex), show A..F strip directly above digits
@@ -100,76 +155,231 @@ fun RadixKeypad(
             }
         }
 
-        if (sourceBase <= 16 || page == KeypadPage.DIGITS) {
-            val digitRows = listOf(
-                listOf('7', '8', '9'),
-                listOf('4', '5', '6'),
-                listOf('1', '2', '3')
-            )
-            digitRows.forEach { row ->
+        when {
+            sourceBase == 6 && isSourceEridianInput -> {
+                val eridianRows = listOf(
+                    listOf('5', '4', '3'),
+                    listOf('2', '1', '0')
+                )
+                eridianRows.forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        row.forEach { ch ->
+                            EridianDigitKey(
+                                digit = ch,
+                                onClick = { onDigitTap(ch) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(58.dp)
+                                    .testTag("key_eridian_$ch")
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    row.forEach { ch ->
-                        DigitKey(
+                    ActionKey(
+                        label = stringResource(R.string.clear_input),
+                        onClick = onClear,
+                        isDestructive = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("key_clear")
+                    )
+                    BackspaceKey(
+                        onClick = onBackspace,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("key_backspace")
+                    )
+                }
+            }
+
+            sourceBase == BaseConverter.MAX_BASE && isQwertyBase36 -> {
+                val numberRow = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
+                val topLetterRow = listOf('Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P')
+                val midLetterRow = listOf('A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L')
+                val bottomLetterRow = listOf('Z', 'X', 'C', 'V', 'B', 'N', 'M')
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    numberRow.forEach { ch ->
+                        QwertyDigitKey(
                             label = ch.toString(),
-                            enabled = BaseConverter.isValidCharForBase(ch, sourceBase),
                             onClick = { onDigitTap(ch) },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(52.dp)
+                                .height(48.dp)
                                 .testTag("key_$ch")
                         )
                     }
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    topLetterRow.forEach { ch ->
+                        QwertyDigitKey(
+                            label = ch.toString(),
+                            onClick = { onDigitTap(ch) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("key_$ch")
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Spacer(modifier = Modifier.weight(0.45f))
+                    midLetterRow.forEach { ch ->
+                        QwertyDigitKey(
+                            label = ch.toString(),
+                            onClick = { onDigitTap(ch) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("key_$ch")
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(0.45f))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    QwertyActionKey(
+                        label = "CLR",
+                        onClick = onClear,
+                        isDestructive = true,
+                        modifier = Modifier
+                            .weight(1.45f)
+                            .height(48.dp)
+                            .testTag("key_clear")
+                    )
+                    bottomLetterRow.forEach { ch ->
+                        QwertyDigitKey(
+                            label = ch.toString(),
+                            onClick = { onDigitTap(ch) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("key_$ch")
+                        )
+                    }
+                    QwertyBackspaceKey(
+                        onClick = onBackspace,
+                        modifier = Modifier
+                            .weight(1.45f)
+                            .height(48.dp)
+                            .testTag("key_backspace")
+                    )
+                }
             }
 
-            // Bottom row: CLR, 0, Backspace
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ActionKey(
-                    label = stringResource(R.string.clear_input),
-                    onClick = onClear,
-                    isDestructive = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("key_clear")
+            sourceBase <= 16 || page == KeypadPage.DIGITS -> {
+                val digitRows = listOf(
+                    listOf('7', '8', '9'),
+                    listOf('4', '5', '6'),
+                    listOf('1', '2', '3')
                 )
-                DigitKey(
-                    label = "0",
-                    enabled = BaseConverter.isValidCharForBase('0', sourceBase),
-                    onClick = { onDigitTap('0') },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("key_0")
-                )
-                BackspaceKey(
-                    onClick = onBackspace,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .testTag("key_backspace")
-                )
+                digitRows.forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        row.forEach { ch ->
+                            DigitKey(
+                                label = ch.toString(),
+                                enabled = BaseConverter.isValidCharForBase(ch, sourceBase),
+                                onClick = { onDigitTap(ch) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(52.dp)
+                                    .testTag("key_$ch")
+                            )
+                        }
+                    }
+                }
+
+                // Bottom row: CLR, 0, Backspace
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ActionKey(
+                        label = stringResource(R.string.clear_input),
+                        onClick = onClear,
+                        isDestructive = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("key_clear")
+                    )
+                    DigitKey(
+                        label = "0",
+                        enabled = BaseConverter.isValidCharForBase('0', sourceBase),
+                        onClick = { onDigitTap('0') },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("key_0")
+                    )
+                    BackspaceKey(
+                        onClick = onBackspace,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .testTag("key_backspace")
+                    )
+                }
             }
-        } else {
-            // A-Z grid in 5 rows of 6 columns (last row has W, X, Y, Z, CLR, Backspace)
-            val letterRows = listOf(
-                listOf('A', 'B', 'C', 'D', 'E', 'F'),
-                listOf('G', 'H', 'I', 'J', 'K', 'L'),
-                listOf('M', 'N', 'O', 'P', 'Q', 'R'),
-                listOf('S', 'T', 'U', 'V', 'W', 'X')
-            )
-            letterRows.forEach { row ->
+
+            else -> {
+                // A-Z grid in 5 rows of 6 columns (last row has Y, Z, CLR, Backspace)
+                val letterRows = listOf(
+                    listOf('A', 'B', 'C', 'D', 'E', 'F'),
+                    listOf('G', 'H', 'I', 'J', 'K', 'L'),
+                    listOf('M', 'N', 'O', 'P', 'Q', 'R'),
+                    listOf('S', 'T', 'U', 'V', 'W', 'X')
+                )
+                letterRows.forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        row.forEach { ch ->
+                            DigitKey(
+                                label = ch.toString(),
+                                enabled = BaseConverter.isValidCharForBase(ch, sourceBase),
+                                onClick = { onDigitTap(ch) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("key_$ch")
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    row.forEach { ch ->
+                    listOf('Y', 'Z').forEach { ch ->
                         DigitKey(
                             label = ch.toString(),
                             enabled = BaseConverter.isValidCharForBase(ch, sourceBase),
@@ -180,40 +390,24 @@ fun RadixKeypad(
                                 .testTag("key_$ch")
                         )
                     }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf('Y', 'Z').forEach { ch ->
-                    DigitKey(
-                        label = ch.toString(),
-                        enabled = BaseConverter.isValidCharForBase(ch, sourceBase),
-                        onClick = { onDigitTap(ch) },
+                    Spacer(modifier = Modifier.weight(0.2f))
+                    ActionKey(
+                        label = stringResource(R.string.clear_input),
+                        onClick = onClear,
+                        isDestructive = true,
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.8f)
                             .height(48.dp)
-                            .testTag("key_$ch")
+                            .testTag("key_clear")
+                    )
+                    BackspaceKey(
+                        onClick = onBackspace,
+                        modifier = Modifier
+                            .weight(1.8f)
+                            .height(48.dp)
+                            .testTag("key_backspace")
                     )
                 }
-                Spacer(modifier = Modifier.weight(0.2f))
-                ActionKey(
-                    label = stringResource(R.string.clear_input),
-                    onClick = onClear,
-                    isDestructive = true,
-                    modifier = Modifier
-                        .weight(1.8f)
-                        .height(48.dp)
-                        .testTag("key_clear")
-                )
-                BackspaceKey(
-                    onClick = onBackspace,
-                    modifier = Modifier
-                        .weight(1.8f)
-                        .height(48.dp)
-                        .testTag("key_backspace")
-                )
             }
         }
     }
@@ -242,7 +436,7 @@ private fun PageTogglePill(
         modifier = modifier.minimumInteractiveComponentSize()
     ) {
         Box(
-            modifier = Modifier.padding(vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -250,11 +444,43 @@ private fun PageTogglePill(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = if (selected) {
                     MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EridianDigitKey(
+    digit: Char,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val extendedColors = LocalRadixColors.current
+
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extendedColors.cardBorder),
+        tonalElevation = 2.dp,
+        modifier = modifier.minimumInteractiveComponentSize()
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            EridianGlyph(
+                digit = digit,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 24.sp
             )
         }
     }
@@ -302,6 +528,99 @@ private fun DigitKey(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun QwertyDigitKey(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val extendedColors = LocalRadixColors.current
+
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extendedColors.cardBorder),
+        tonalElevation = 2.dp,
+        modifier = modifier
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun QwertyActionKey(
+    label: String,
+    onClick: () -> Unit,
+    isDestructive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = RoundedCornerShape(10.dp),
+        color = if (isDestructive) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = modifier
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (isDestructive) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun QwertyBackspaceKey(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        modifier = modifier
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                contentDescription = stringResource(R.string.backspace),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }

@@ -298,4 +298,174 @@ class RadixViewModelTest {
         vm.onDismissSettingsSheet()
         assertFalse(vm.uiState.value.showSettingsSheet)
     }
+
+    @Test
+    fun `source eridian input activates on base 6 and preserves eridian across base swaps`() = runTest {
+        val vm = RadixViewModel(InMemoryRadixPreferences(source = 6, target = 10))
+        assertFalse(vm.uiState.value.isSourceEridianActive)
+
+        vm.onSetSourceEridianInput(true)
+        assertTrue(vm.uiState.value.isSourceEridianActive)
+
+        vm.onDigitTap('2')
+        vm.onDigitTap('5')
+        advanceUntilIdle()
+        assertEquals("17", vm.uiState.value.targetResultText)
+
+        // Swapping moves senary Eridian input to target Base 6 Eridian output
+        vm.onSwapBases()
+        advanceUntilIdle()
+        assertEquals(10, vm.uiState.value.sourceBase)
+        assertEquals(6, vm.uiState.value.targetBase)
+        assertFalse(vm.uiState.value.isSourceEridianActive)
+        assertTrue(vm.uiState.value.isEridianActive)
+        assertEquals("25", vm.uiState.value.targetResultText)
+
+        // Switching source away from 6 disables source Eridian input
+        vm.onSetSourceEridianInput(true) // no-op on Base 10
+        assertFalse(vm.uiState.value.isSourceEridianActive)
+    }
+
+    @Test
+    fun `qwerty base 36 setting toggles and persists`() = runTest {
+        val prefs = InMemoryRadixPreferences(qwertyBase36 = false)
+        val vm = RadixViewModel(prefs)
+
+        assertFalse(vm.uiState.value.isQwertyBase36)
+        vm.onToggleQwertyBase36()
+        assertTrue(vm.uiState.value.isQwertyBase36)
+        assertTrue(prefs.getQwertyBase36())
+    }
+
+    @Test
+    fun `toggling eridian mode on regular base 6 output flips digits sequentially`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 10,
+                target = 6,
+                speedProgress = speed.clampedProgress
+            )
+        )
+        vm.onDigitTap('1')
+        vm.onDigitTap('0')
+        advanceUntilIdle()
+        assertEquals("14", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(false, false), vm.uiState.value.displayedEridianMask)
+
+        vm.onToggleEridianMode()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(listOf(false, false), vm.uiState.value.displayedEridianMask)
+        assertTrue(vm.uiState.value.isMorphing)
+
+        advanceTimeBy(speed.initialDelayMs + 1)
+        assertEquals(listOf(true, false), vm.uiState.value.displayedEridianMask)
+
+        advanceTimeBy(speed.baseStepMs)
+        assertEquals(listOf(true, true), vm.uiState.value.displayedEridianMask)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isMorphing)
+    }
+
+    @Test
+    fun `converting regular base 6 to eridian shows input first then flips one by one`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 6,
+                target = 6,
+                speedProgress = speed.clampedProgress,
+                eridianMode = true
+            )
+        )
+
+        vm.onPaste("25")
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("25", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(false, false), vm.uiState.value.displayedEridianMask)
+
+        advanceTimeBy(speed.initialDelayMs + 1)
+        assertEquals(listOf(true, false), vm.uiState.value.displayedEridianMask)
+
+        advanceTimeBy(speed.baseStepMs)
+        assertEquals(listOf(true, true), vm.uiState.value.displayedEridianMask)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isMorphing)
+    }
+
+    @Test
+    fun `appending and deleting digits in base 6 to eridian keeps converted prefix eridian`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 6,
+                target = 6,
+                speedProgress = speed.clampedProgress,
+                eridianMode = true
+            )
+        )
+
+        vm.onDigitTap('2')
+        advanceUntilIdle()
+        assertEquals("2", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(true), vm.uiState.value.displayedEridianMask)
+
+        // Appending human '5' keeps '2' as Eridian and adds '5' as human on the back
+        vm.onDigitTap('5')
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("25", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(true, false), vm.uiState.value.displayedEridianMask)
+
+        advanceTimeBy(speed.initialDelayMs + 1)
+        assertEquals(listOf(true, true), vm.uiState.value.displayedEridianMask)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isMorphing)
+
+        // Deleting '5' does not snap '2' back to human
+        vm.onBackspace()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(listOf(true, true), vm.uiState.value.displayedEridianMask)
+        advanceUntilIdle()
+        assertEquals("2", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(true), vm.uiState.value.displayedEridianMask)
+    }
+
+    @Test
+    fun `appending and deleting digits from eridian to human keeps converted prefix human`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 6,
+                target = 6,
+                speedProgress = speed.clampedProgress,
+                eridianMode = false
+            )
+        )
+        vm.onSetSourceEridianInput(true)
+
+        vm.onDigitTap('2')
+        advanceUntilIdle()
+        assertEquals("2", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(false), vm.uiState.value.displayedEridianMask)
+
+        // Appending Eridian '5' keeps '2' as human and adds '5' as Eridian on the back
+        vm.onDigitTap('5')
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("25", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(false, true), vm.uiState.value.displayedEridianMask)
+
+        advanceTimeBy(speed.initialDelayMs + 1)
+        assertEquals(listOf(false, false), vm.uiState.value.displayedEridianMask)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isMorphing)
+
+        // Deleting '5' does not snap '2' back to Eridian
+        vm.onBackspace()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(listOf(false, false), vm.uiState.value.displayedEridianMask)
+        advanceUntilIdle()
+        assertEquals("2", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(false), vm.uiState.value.displayedEridianMask)
+    }
 }
+

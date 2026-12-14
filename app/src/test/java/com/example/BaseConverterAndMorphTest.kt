@@ -158,4 +158,52 @@ class BaseConverterAndMorphTest {
             assertTrue(limit >= 24)
         }
     }
+
+    @Test
+    fun `eridian morph converts human digit to eridian and steps simultaneously`() {
+        val frames = DigitMorphEngine.buildMorphFrames(
+            startText = "25",
+            targetText = "41",
+            targetIsEridian = true
+        )
+        assertEquals(listOf("25", "35", "45", "44", "43", "42", "41"), frames.map { it.text })
+        assertEquals(listOf(false, false), frames[0].eridianMask)
+        assertEquals(listOf(true, false), frames[1].eridianMask)
+        assertEquals(listOf(true, false), frames[2].eridianMask)
+        assertEquals(listOf(true, true), frames[3].eridianMask)
+        assertEquals(listOf(true, true), frames.last().eridianMask)
+        assertTrue(frames.last().isFinal)
+    }
+
+    @Test
+    fun `eridian morph flips matching leading digit before cycling remaining digits`() {
+        val frames = DigitMorphEngine.buildMorphFrames(
+            startText = "10",
+            targetText = "14",
+            targetIsEridian = true
+        )
+        assertEquals(listOf("10", "10", "11", "12", "13", "14"), frames.map { it.text })
+        assertEquals(listOf(false, false), frames[0].eridianMask)
+        assertEquals(listOf(true, false), frames[1].eridianMask)
+        assertEquals(listOf(true, true), frames[2].eridianMask)
+        assertEquals(listOf(true, true), frames.last().eridianMask)
+    }
+
+    @Test
+    fun `morphing regular base 6 to eridian shows input first then flips one by one`() {
+        val frames = DigitMorphEngine.buildMorphFrames(
+            startText = "25",
+            targetText = "25",
+            targetIsEridian = true
+        )
+        assertEquals(listOf("25", "25", "25", "25"), frames.map { it.text })
+        assertEquals(listOf(false, false), frames[0].eridianMask)
+        assertEquals(listOf(true, false), frames[1].eridianMask)
+        assertEquals(0, frames[1].activeIndex)
+        assertEquals(listOf(true, true), frames[2].eridianMask)
+        assertEquals(1, frames[2].activeIndex)
+        assertTrue(frames.last().isFinal)
+        assertEquals(listOf(true, true), frames.last().eridianMask)
+    }
 }
+

@@ -37,6 +37,7 @@ fun AnimatedMorphDigits(
     lockedDigitCount: Int,
     isMorphing: Boolean,
     isEridianActive: Boolean = false,
+    eridianMask: List<Boolean> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val extendedColors = LocalRadixColors.current
@@ -67,6 +68,12 @@ fun AnimatedMorphDigits(
                     fontSize = 38.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = extendedColors.morphGrey.copy(alpha = 0.45f),
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = OxaniumFontFamily,
+                        fontSize = 38.sp,
+                        lineHeight = 38.sp * 1.15f,
+                        fontFeatureSettings = "tnum"
+                    ),
                     modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 2.dp)
                 )
             }
@@ -126,7 +133,8 @@ fun AnimatedMorphDigits(
                     .padding(horizontal = 2.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (isEridianActive && ch in '0'..'5') {
+                val renderAsEridian = eridianMask.getOrElse(index) { isEridianActive }
+                if (renderAsEridian && ch in '0'..'5') {
                     EridianGlyph(
                         digit = ch,
                         color = digitColor,
