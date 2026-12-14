@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.radixconverter.kxmpzq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = providers.gradleProperty("radixVersionCode").orNull?.toIntOrNull() ?: 2
+    versionName = providers.gradleProperty("radixVersionName").orNull ?: "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

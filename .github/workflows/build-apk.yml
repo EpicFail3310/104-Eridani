@@ -29,13 +29,18 @@ jobs:
       - name: Ensure debug keystore exists
         run: |
           if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
           else
-            keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            cat << 'EOF' | tr -d '[:space:]' | base64 -d > debug.keystore
+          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
+          EOF
           fi
 
       - name: Build APK
-        run: gradle assembleDebug
+        run: |
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          gradle assembleDebug -PradixVersionCode="${VERSION_CODE}" -PradixVersionName="${VERSION_NAME}"
 
       - name: Prepare APK for Release
         run: cp app/build/outputs/apk/debug/app-debug.apk Radix.apk
@@ -61,6 +66,6 @@ jobs:
           else
             gh release create "$TAG" Radix.apk \
               --title "Radix $TAG" \
-              --notes "Automated APK build from commit ${GITHUB_SHA::7}" \
+              --notes "Automated APK build v1.0.${GITHUB_RUN_NUMBER} (versionCode $((100 + GITHUB_RUN_NUMBER))) from commit ${GITHUB_SHA::7}" \
               --latest
           fi
