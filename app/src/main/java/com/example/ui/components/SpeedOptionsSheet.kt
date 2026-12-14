@@ -27,11 +27,15 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.example.R
 import com.example.domain.DelayPreset
 import com.example.domain.MorphSpeedConfig
@@ -156,31 +160,16 @@ fun SpeedOptionsSheet(
                                 .testTag("speed_slider")
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.speed_slow),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = stringResource(R.string.speed_fast),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = stringResource(R.string.speed_turbo),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = stringResource(R.string.speed_hyper),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        val speedStops = listOf(
+                            SpeedPreset.SLOW.progress to stringResource(R.string.speed_slow),
+                            SpeedPreset.FAST.progress to stringResource(R.string.speed_fast),
+                            SpeedPreset.TURBO.progress to stringResource(R.string.speed_turbo),
+                            SpeedPreset.HYPER.progress to stringResource(R.string.speed_hyper)
+                        )
+                        SliderTickLabels(
+                            stops = speedStops,
+                            activeIndex = SpeedPreset.entries.indexOf(activeSpeedPreset)
+                        )
                     }
                 }
             }
@@ -269,26 +258,21 @@ fun SpeedOptionsSheet(
                                 .testTag("delay_slider")
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${MorphSpeedConfig.MIN_DELAY_MS} ms",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${MorphSpeedConfig.DEFAULT_DELAY_MS} ms (Default)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "${MorphSpeedConfig.MAX_DELAY_MS} ms",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        val delaySpan = (MorphSpeedConfig.MAX_DELAY_MS - MorphSpeedConfig.MIN_DELAY_MS).toFloat()
+                        val defaultFraction =
+                            (DelayPreset.DEFAULT.delayMs - MorphSpeedConfig.MIN_DELAY_MS).toFloat() / delaySpan
+                        val mediumFraction =
+                            (DelayPreset.MEDIUM.delayMs - MorphSpeedConfig.MIN_DELAY_MS).toFloat() / delaySpan
+                        val delayStops = listOf(
+                            0f to "${DelayPreset.SHORT.delayMs} ms",
+                            defaultFraction to "${DelayPreset.DEFAULT.delayMs} ms\n(${stringResource(R.string.delay_default)})",
+                            mediumFraction to "${DelayPreset.MEDIUM.delayMs} ms",
+                            1f to "${DelayPreset.LONG.delayMs} ms"
+                        )
+                        SliderTickLabels(
+                            stops = delayStops,
+                            activeIndex = DelayPreset.entries.indexOf(activeDelayPreset)
+                        )
                     }
                 }
             }
@@ -369,6 +353,61 @@ private fun PresetChip(
                     MaterialTheme.colorScheme.onSurface
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun SliderTickLabels(
+    stops: List<Pair<Float, String>>,
+    activeIndex: Int = -1,
+    modifier: Modifier = Modifier
+) {
+    Layout(
+        modifier = modifier.fillMaxWidth(),
+        content = {
+            stops.forEachIndexed { index, (_, text) ->
+                val isActive = index == activeIndex
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelMedium.copy(lineHeight = 14.sp),
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isActive) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
+                )
+            }
+        }
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val totalWidth = constraints.maxWidth
+        val totalHeight = placeables.maxOfOrNull { it.height } ?: 0
+        val trackInset = 8.dp.roundToPx().coerceAtMost(totalWidth / 4)
+        val trackSpan = (totalWidth - trackInset * 2).coerceAtLeast(1)
+        val minGap = 4.dp.roundToPx()
+
+        layout(totalWidth, totalHeight) {
+            var minX = 0
+            placeables.forEachIndexed { index, placeable ->
+                val fraction = stops[index].first.coerceIn(0f, 1f)
+                val idealX = when {
+                    fraction <= 0.001f -> 0
+                    fraction >= 0.999f -> totalWidth - placeable.width
+                    else -> {
+                        val center = trackInset + (fraction * trackSpan).roundToInt()
+                        center - placeable.width / 2
+                    }
+                }
+                val maxX = (totalWidth - placeable.width).coerceAtLeast(0)
+                val placedX = idealX.coerceIn(minX.coerceAtMost(maxX), maxX)
+                placeable.placeRelative(x = placedX, y = 0)
+                minX = placedX + placeable.width + minGap
+            }
         }
     }
 }

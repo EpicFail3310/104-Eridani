@@ -39,7 +39,8 @@ import com.example.ui.theme.LocalRadixColors
 
 private enum class KeypadPage {
     DIGITS,
-    LETTERS
+    LETTERS,
+    QWERTY
 }
 
 @Composable
@@ -52,10 +53,16 @@ fun RadixKeypad(
     isSourceEridianInput: Boolean = false,
     onSelectSourceEridianInput: (Boolean) -> Unit = {},
     isQwertyBase36: Boolean = false,
-    onToggleQwertyBase36: () -> Unit = {}
+    onSetQwertyBase36: (Boolean) -> Unit = {}
 ) {
     var page by remember(sourceBase) {
-        mutableStateOf(KeypadPage.DIGITS)
+        mutableStateOf(
+            if (sourceBase == BaseConverter.MAX_BASE && isQwertyBase36) {
+                KeypadPage.QWERTY
+            } else {
+                KeypadPage.DIGITS
+            }
+        )
     }
 
     Column(
@@ -89,50 +96,40 @@ fun RadixKeypad(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (sourceBase == BaseConverter.MAX_BASE && isQwertyBase36) {
-                    PageTogglePill(
-                        label = "${stringResource(R.string.key_group_digits)} / ${stringResource(R.string.key_group_letters)}",
-                        selected = false,
-                        onClick = onToggleQwertyBase36,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("keypad_grid_toggle")
-                    )
+                PageTogglePill(
+                    label = stringResource(R.string.key_group_digits),
+                    selected = page == KeypadPage.DIGITS,
+                    onClick = {
+                        page = KeypadPage.DIGITS
+                        if (isQwertyBase36) onSetQwertyBase36(false)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("keypad_tab_digits")
+                )
+                PageTogglePill(
+                    label = stringResource(R.string.key_group_letters),
+                    selected = page == KeypadPage.LETTERS,
+                    onClick = {
+                        page = KeypadPage.LETTERS
+                        if (isQwertyBase36) onSetQwertyBase36(false)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("keypad_tab_letters")
+                )
+                if (sourceBase == BaseConverter.MAX_BASE) {
                     PageTogglePill(
                         label = stringResource(R.string.qwerty_keyboard_label),
-                        selected = true,
-                        onClick = {},
+                        selected = page == KeypadPage.QWERTY,
+                        onClick = {
+                            page = KeypadPage.QWERTY
+                            if (!isQwertyBase36) onSetQwertyBase36(true)
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("keypad_qwerty_toggle")
+                            .testTag("keypad_tab_qwerty")
                     )
-                } else {
-                    PageTogglePill(
-                        label = stringResource(R.string.key_group_digits),
-                        selected = page == KeypadPage.DIGITS,
-                        onClick = { page = KeypadPage.DIGITS },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("keypad_tab_digits")
-                    )
-                    PageTogglePill(
-                        label = stringResource(R.string.key_group_letters),
-                        selected = page == KeypadPage.LETTERS,
-                        onClick = { page = KeypadPage.LETTERS },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("keypad_tab_letters")
-                    )
-                    if (sourceBase == BaseConverter.MAX_BASE) {
-                        PageTogglePill(
-                            label = stringResource(R.string.qwerty_keyboard_label),
-                            selected = false,
-                            onClick = onToggleQwertyBase36,
-                            modifier = Modifier
-                                .weight(0.9f)
-                                .testTag("keypad_qwerty_toggle")
-                        )
-                    }
                 }
             }
         } else if (sourceBase > 10) {
@@ -202,7 +199,7 @@ fun RadixKeypad(
                 }
             }
 
-            sourceBase == BaseConverter.MAX_BASE && isQwertyBase36 -> {
+            sourceBase == BaseConverter.MAX_BASE && page == KeypadPage.QWERTY -> {
                 val numberRow = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
                 val topLetterRow = listOf('Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P')
                 val midLetterRow = listOf('A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L')

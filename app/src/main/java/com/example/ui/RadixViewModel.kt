@@ -301,11 +301,11 @@ class RadixViewModel(
         _uiState.update { it.copy(useDynamicColor = next) }
     }
 
-    fun onToggleQwertyBase36() {
+    fun onSetQwertyBase36(enabled: Boolean) {
         val current = _uiState.value
-        val next = !current.isQwertyBase36
-        savePrefs(current.copy(isQwertyBase36 = next))
-        _uiState.update { it.copy(isQwertyBase36 = next) }
+        if (current.isQwertyBase36 == enabled) return
+        savePrefs(current.copy(isQwertyBase36 = enabled))
+        _uiState.update { it.copy(isQwertyBase36 = enabled) }
     }
 
     fun onSetSourceEridianInput(enabled: Boolean) {

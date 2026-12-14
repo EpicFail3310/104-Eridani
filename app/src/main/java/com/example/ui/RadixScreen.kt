@@ -237,7 +237,7 @@ fun RadixScreen(
                                 isSourceEridianInput = uiState.isSourceEridianInput,
                                 onSelectSourceEridianInput = viewModel::onSetSourceEridianInput,
                                 isQwertyBase36 = uiState.isQwertyBase36,
-                                onToggleQwertyBase36 = viewModel::onToggleQwertyBase36
+                                onSetQwertyBase36 = viewModel::onSetQwertyBase36
                             )
                         }
                     }
@@ -293,7 +293,7 @@ fun RadixScreen(
                             isSourceEridianInput = uiState.isSourceEridianInput,
                             onSelectSourceEridianInput = viewModel::onSetSourceEridianInput,
                             isQwertyBase36 = uiState.isQwertyBase36,
-                            onToggleQwertyBase36 = viewModel::onToggleQwertyBase36
+                            onSetQwertyBase36 = viewModel::onSetQwertyBase36
                         )
                     }
                 }
@@ -330,8 +330,6 @@ fun RadixScreen(
         SettingsSheet(
             useDynamicColor = uiState.useDynamicColor,
             onToggleDynamicColor = viewModel::onToggleDynamicColor,
-            isQwertyBase36 = uiState.isQwertyBase36,
-            onToggleQwertyBase36 = viewModel::onToggleQwertyBase36,
             onDismiss = viewModel::onDismissSettingsSheet
         )
     }
@@ -354,16 +352,19 @@ private fun HeaderBar(
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .height(34.dp)
+                    .widthIn(min = 42.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Rx",
+                    text = "104",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
+                    maxLines = 1,
                     color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }

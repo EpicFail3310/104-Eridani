@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_radix_foreground"
+        android:drawable="@drawable/ic_eridani_pentagon_1797259627703"
         android:gravity="center" />
 </layer-list>

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Radix</string>
+    <string name="app_name">104 Eridani</string>
     <string name="app_subtitle">Base 2–36 Converter</string>
     <string name="source_base_label">From Base</string>
     <string name="target_base_label">To Base</string>
@@ -42,13 +42,11 @@
     <string name="key_group_senary">0–5</string>
     <string name="key_group_eridian">Eridian</string>
     <string name="qwerty_keyboard_label">QWERTY</string>
-    <string name="qwerty_setting_title">Base 36 QWERTY Keyboard</string>
-    <string name="qwerty_setting_subtitle">Show a full QWERTY keyboard with number row for Base 36</string>
     <string name="settings_label">Settings</string>
     <string name="settings_sheet_title">Appearance</string>
     <string name="dynamic_color_title">Device Color Theme</string>
-    <string name="dynamic_color_subtitle">Match your phone wallpaper colors. Turn off to use Radix\'s original colors.</string>
-    <string name="dynamic_color_unsupported">Requires Android 12 or higher. Using Radix\'s original colors.</string>
+    <string name="dynamic_color_subtitle">Match your phone wallpaper colors. Turn off to use 104 Eridani\'s original colors.</string>
+    <string name="dynamic_color_unsupported">Requires Android 12 or higher. Using 104 Eridani\'s original colors.</string>
     <string name="theme_preview_original">Original Palette</string>
     <string name="theme_preview_device">Device Palette</string>
 </resources>

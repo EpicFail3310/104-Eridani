@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Radix"
+rootProject.name = "104 Eridani"
 
 include(":app")

@@ -18,10 +18,10 @@ enum class SpeedPreset(val progress: Float) {
 }
 
 enum class DelayPreset(val delayMs: Long) {
-    SHORT(150L),
+    SHORT(100L),
     DEFAULT(400L),
     MEDIUM(650L),
-    LONG(900L);
+    LONG(1000L);
 
     companion object {
         fun fromDelayMs(delayMs: Long): DelayPreset? =

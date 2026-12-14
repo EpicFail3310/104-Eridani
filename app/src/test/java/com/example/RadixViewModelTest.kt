@@ -184,8 +184,13 @@ class RadixViewModelTest {
         assertEquals(SpeedPreset.HYPER, vm.uiState.value.speedConfig.activeSpeedPreset)
         assertEquals(400L, vm.uiState.value.speedConfig.initialDelayMs)
 
+        vm.onSelectDelayPreset(DelayPreset.SHORT)
+        assertEquals(100L, vm.uiState.value.speedConfig.initialDelayMs)
+        assertEquals(DelayPreset.SHORT, vm.uiState.value.speedConfig.activeDelayPreset)
+
         vm.onSelectDelayPreset(DelayPreset.LONG)
-        assertEquals(900L, vm.uiState.value.speedConfig.initialDelayMs)
+        assertEquals(1000L, vm.uiState.value.speedConfig.initialDelayMs)
+        assertEquals(DelayPreset.LONG, vm.uiState.value.speedConfig.activeDelayPreset)
         assertEquals(SpeedPreset.HYPER, vm.uiState.value.speedConfig.activeSpeedPreset)
 
         vm.onSpeedProgressChange(0.35f)
@@ -327,14 +332,18 @@ class RadixViewModelTest {
     }
 
     @Test
-    fun `qwerty base 36 setting toggles and persists`() = runTest {
+    fun `qwerty base 36 setting selects and persists`() = runTest {
         val prefs = InMemoryRadixPreferences(qwertyBase36 = false)
         val vm = RadixViewModel(prefs)
 
         assertFalse(vm.uiState.value.isQwertyBase36)
-        vm.onToggleQwertyBase36()
+        vm.onSetQwertyBase36(true)
         assertTrue(vm.uiState.value.isQwertyBase36)
         assertTrue(prefs.getQwertyBase36())
+
+        vm.onSetQwertyBase36(false)
+        assertFalse(vm.uiState.value.isQwertyBase36)
+        assertFalse(prefs.getQwertyBase36())
     }
 
     @Test
