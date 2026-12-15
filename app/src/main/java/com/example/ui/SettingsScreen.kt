@@ -9,19 +9,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -41,7 +38,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -58,7 +54,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
 import com.example.domain.DelayPreset
@@ -156,84 +151,76 @@ fun SettingsScreen(
                 }
             }
 
+            // Top tab bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                SettingsTopTabBar(
+                    selectedTab = selectedTab,
+                    onSelectTab = onSelectTab,
+                    modifier = Modifier.widthIn(max = 640.dp)
+                )
+            }
+
             HorizontalDivider(color = extendedColors.cardBorder)
 
-            // Left tab rail + Right detail content
-            BoxWithConstraints(
+            // Tab detail content
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter
             ) {
-                val isWideRail = maxWidth >= 600.dp
-                val railWidth = if (isWideRail) 172.dp else 88.dp
-
-                Row(modifier = Modifier.fillMaxSize()) {
-                    SettingsLeftTabRail(
-                        selectedTab = selectedTab,
-                        isWide = isWideRail,
-                        onSelectTab = onSelectTab,
+                Crossfade(
+                    targetState = selectedTab,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "settingsTabContent"
+                ) { activeTab ->
+                    Column(
                         modifier = Modifier
-                            .width(railWidth)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f))
-                    )
-
-                    VerticalDivider(color = extendedColors.cardBorder)
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentAlignment = Alignment.TopCenter
+                            .fillMaxSize()
+                            .widthIn(max = 640.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Crossfade(
-                            targetState = selectedTab,
-                            animationSpec = tween(durationMillis = 180),
-                            label = "settingsTabContent"
-                        ) { activeTab ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .widthIn(max = 640.dp)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 18.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                when (activeTab) {
-                                    SettingsTab.APPEARANCE -> {
-                                        SettingsSectionHeader(
-                                            title = stringResource(R.string.settings_appearance_tab),
-                                            subtitle = stringResource(R.string.settings_appearance_subtitle)
-                                        )
-                                        AppearanceSettingsSection(
-                                            useDynamicColor = useDynamicColor,
-                                            onToggleDynamicColor = onToggleDynamicColor
-                                        )
-                                    }
+                        when (activeTab) {
+                            SettingsTab.APPEARANCE -> {
+                                SettingsSectionHeader(
+                                    title = stringResource(R.string.settings_appearance_tab),
+                                    subtitle = stringResource(R.string.settings_appearance_subtitle)
+                                )
+                                AppearanceSettingsSection(
+                                    useDynamicColor = useDynamicColor,
+                                    onToggleDynamicColor = onToggleDynamicColor
+                                )
+                            }
 
-                                    SettingsTab.SPEED -> {
-                                        SettingsSectionHeader(
-                                            title = stringResource(R.string.settings_speed_tab),
-                                            subtitle = stringResource(R.string.settings_speed_subtitle)
-                                        )
-                                        SpeedSettingsSection(
-                                            speedConfig = speedConfig,
-                                            canReplay = canReplay,
-                                            onSelectSpeedPreset = onSelectSpeedPreset,
-                                            onSpeedProgressChange = onSpeedProgressChange,
-                                            onSelectDelayPreset = onSelectDelayPreset,
-                                            onDelayChange = onDelayChange,
-                                            onSpeedOrDelayChangeFinished = onSpeedOrDelayChangeFinished,
-                                            onReplay = {
-                                                onReplay()
-                                                onBack()
-                                            }
-                                        )
+                            SettingsTab.SPEED -> {
+                                SettingsSectionHeader(
+                                    title = stringResource(R.string.settings_speed_tab),
+                                    subtitle = stringResource(R.string.settings_speed_subtitle)
+                                )
+                                SpeedSettingsSection(
+                                    speedConfig = speedConfig,
+                                    canReplay = canReplay,
+                                    onSelectSpeedPreset = onSelectSpeedPreset,
+                                    onSpeedProgressChange = onSpeedProgressChange,
+                                    onSelectDelayPreset = onSelectDelayPreset,
+                                    onDelayChange = onDelayChange,
+                                    onSpeedOrDelayChangeFinished = onSpeedOrDelayChangeFinished,
+                                    onReplay = {
+                                        onReplay()
+                                        onBack()
                                     }
-                                }
-                                Spacer(modifier = Modifier.height(12.dp))
+                                )
                             }
                         }
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
             }
@@ -264,9 +251,8 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsLeftTabRail(
+private fun SettingsTopTabBar(
     selectedTab: SettingsTab,
-    isWide: Boolean,
     onSelectTab: (SettingsTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -283,24 +269,22 @@ private fun SettingsLeftTabRail(
         )
     )
 
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         tabs.forEach { (tab, labelRes, icons) ->
             val selected = selectedTab == tab
             val label = stringResource(labelRes)
             val icon = if (selected) icons.first else icons.second
-            SettingsRailItem(
+            SettingsTopTabPill(
                 label = label,
                 icon = icon,
                 selected = selected,
-                isWide = isWide,
                 onClick = { onSelectTab(tab) },
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .testTag("settings_tab_${tab.name.lowercase()}")
             )
         }
@@ -308,18 +292,18 @@ private fun SettingsLeftTabRail(
 }
 
 @Composable
-private fun SettingsRailItem(
+private fun SettingsTopTabPill(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    isWide: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val extendedColors = LocalRadixColors.current
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
-        Color.Transparent
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     }
     val contentColor = if (selected) {
         MaterialTheme.colorScheme.onPrimaryContainer
@@ -329,63 +313,36 @@ private fun SettingsRailItem(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = containerColor,
-        border = if (selected) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-        } else {
-            BorderStroke(1.dp, Color.Transparent)
-        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
+        ),
         modifier = modifier.minimumInteractiveComponentSize()
     ) {
-        if (isWide) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = if (selected) MaterialTheme.colorScheme.primary else contentColor
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 11.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = if (selected) MaterialTheme.colorScheme.primary else contentColor
-                )
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = contentColor,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = if (selected) MaterialTheme.colorScheme.primary else contentColor
+            )
+            Spacer(modifier = Modifier.size(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

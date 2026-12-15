@@ -143,8 +143,9 @@ class BaseConverterAndMorphTest {
     }
 
     @Test
-    fun `per-base input limits accommodate the largest 24-digit base 36 value in every base`() {
-        assertEquals(24, BaseConverter.maxInputLengthForBase(36))
+    fun `per-base input limits accommodate the largest 256-digit base 36 value in every base`() {
+        assertEquals(256, BaseConverter.BASE36_MAX_INPUT_LENGTH)
+        assertEquals(256, BaseConverter.maxInputLengthForBase(36))
         val maxBase36 = "Z".repeat(BaseConverter.BASE36_MAX_INPUT_LENGTH)
 
         for (targetBase in BaseConverter.MIN_BASE..BaseConverter.MAX_BASE) {
@@ -155,8 +156,18 @@ class BaseConverterAndMorphTest {
                 converted.length,
                 limit
             )
-            assertTrue(limit >= 24)
+            assertTrue(limit >= 256)
         }
+
+        val binaryOutput = BaseConverter.convert(maxBase36, 36, 2).targetText
+        val frames = DigitMorphEngine.buildMorphFrames(
+            startText = maxBase36,
+            targetText = binaryOutput
+        )
+        assertEquals(maxBase36, frames.first().text)
+        assertEquals(binaryOutput, frames.last().text)
+        assertTrue(frames.last().isFinal)
+        assertTrue("Long sequence morph should stay compact (${frames.size} frames)", frames.size <= 140)
     }
 
     @Test

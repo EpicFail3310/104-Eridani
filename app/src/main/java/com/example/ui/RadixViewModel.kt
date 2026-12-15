@@ -480,7 +480,9 @@ class RadixViewModel(
                 targetText = current.targetResultText,
                 speed = current.speedConfig,
                 startEridianMask = startMask,
-                targetIsEridian = next
+                targetIsEridian = next,
+                initialDelayOverrideMs = if (startText.length > 48) 0L else null,
+                maxStepDelayOverrideMs = if (startText.length > 48) 16L else null
             )
         }
     }
@@ -623,7 +625,9 @@ class RadixViewModel(
         targetText: String,
         speed: MorphSpeedConfig,
         startEridianMask: List<Boolean> = emptyList(),
-        targetIsEridian: Boolean = false
+        targetIsEridian: Boolean = false,
+        initialDelayOverrideMs: Long? = null,
+        maxStepDelayOverrideMs: Long? = null
     ) {
         morphJob?.cancel()
 
@@ -651,7 +655,10 @@ class RadixViewModel(
             return
         }
 
-        val stepDelay = DigitMorphEngine.stepDelayMs(frames.size, speed)
+        val computedStepDelay = DigitMorphEngine.stepDelayMs(frames.size, speed)
+        val stepDelay = maxStepDelayOverrideMs?.let { computedStepDelay.coerceAtMost(it) }
+            ?: computedStepDelay
+        val initialDelay = initialDelayOverrideMs ?: speed.initialDelayMs
 
         morphJob = viewModelScope.launch {
             val first = frames.first()
@@ -666,7 +673,9 @@ class RadixViewModel(
             }
 
             // Pause after input before transforming digits
-            delay(speed.initialDelayMs)
+            if (initialDelay > 0L) {
+                delay(initialDelay)
+            }
 
             for (i in 1 until frames.size) {
                 val frame = frames[i]

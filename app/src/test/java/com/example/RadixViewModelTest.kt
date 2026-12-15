@@ -550,5 +550,47 @@ class RadixViewModelTest {
         assertEquals("245", vm.uiState.value.targetResultText)
         assertEquals(null, vm.uiState.value.statusNotice)
     }
+
+    @Test
+    fun `toggling eridian mode on and off for large base 6 output starts immediately and finishes quickly`() = runTest {
+        val speed = MorphSpeedConfig(
+            cyclingProgress = SpeedPreset.SLOW.progress,
+            delayAfterInputMs = DelayPreset.LONG.delayMs
+        )
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 6,
+                target = 6,
+                speedProgress = speed.clampedProgress,
+                delayAfterInputMs = speed.initialDelayMs,
+                eridianMode = false
+            )
+        )
+        val longSenary = "123450".repeat(80) // 480 digits
+        vm.onPaste(longSenary)
+        advanceUntilIdle()
+        assertEquals(longSenary, vm.uiState.value.displayedOutputText)
+        assertTrue(vm.uiState.value.displayedEridianMask.all { !it })
+
+        // Toggling Eridian ON should bypass the 1000ms initial delay and flip across waves quickly
+        vm.onToggleEridianMode()
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(vm.uiState.value.isMorphing)
+        assertTrue(vm.uiState.value.displayedEridianMask.any { it })
+
+        advanceTimeBy(600L)
+        assertFalse(vm.uiState.value.isMorphing)
+        assertTrue(vm.uiState.value.displayedEridianMask.all { it })
+
+        // Toggling Eridian OFF should also start immediately and complete rapidly
+        vm.onToggleEridianMode()
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(vm.uiState.value.isMorphing)
+        assertTrue(vm.uiState.value.displayedEridianMask.any { !it })
+
+        advanceTimeBy(600L)
+        assertFalse(vm.uiState.value.isMorphing)
+        assertTrue(vm.uiState.value.displayedEridianMask.all { !it })
+    }
 }
 

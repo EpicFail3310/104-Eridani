@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -70,6 +72,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -80,7 +85,9 @@ import com.example.domain.BaseConverter
 import com.example.ui.components.AnimatedMorphDigits
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.EridianGlyph
+import com.example.ui.components.LongEridianGrid
 import com.example.ui.components.RadixKeypad
+import com.example.ui.components.rememberDigitSlotSize
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
 import com.example.ui.theme.OxaniumFontFamily
@@ -508,65 +515,158 @@ private fun ConverterWorkspace(
                             uiState.inputText.length <= 8 -> 38.sp
                             uiState.inputText.length <= 13 -> 30.sp
                             uiState.inputText.length <= 18 -> 24.sp
-                            else -> 20.sp
+                            uiState.inputText.length <= 48 -> 20.sp
+                            else -> 18.sp
                         }
                         val tileHorizontalPad = when {
                             uiState.inputText.length <= 10 -> 1.5.dp
+                            uiState.inputText.length <= 48 -> 0.5.dp
+                            else -> 0.dp
+                        }
+                        val slotHorizontalPad = when {
+                            uiState.inputText.length <= 48 -> 2.dp
                             else -> 0.5.dp
+                        }
+                        val slotVerticalPad = when {
+                            uiState.inputText.length <= 18 -> 2.dp
+                            uiState.inputText.length <= 48 -> 1.dp
+                            else -> 0.dp
+                        }
+                        val rowSpacing = when {
+                            uiState.inputText.length <= 18 -> 4.dp
+                            uiState.inputText.length <= 48 -> 2.dp
+                            else -> 1.dp
                         }
                         val caretHeight = when {
                             uiState.inputText.length <= 8 -> 32.dp
                             uiState.inputText.length <= 13 -> 26.dp
-                            else -> 22.dp
+                            uiState.inputText.length <= 48 -> 22.dp
+                            else -> 19.dp
                         }
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Start,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            uiState.inputText.forEach { ch ->
-                                Box(
-                                    modifier = Modifier
-                                        .padding(horizontal = tileHorizontalPad)
-                                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                                    contentAlignment = Alignment.Center
+                        if (uiState.inputText.length > 64 && (uiState.isSourceEridianActive || uiState.sourceBase <= 10)) {
+                            LongEridianGrid(
+                                text = uiState.inputText,
+                                fontSize = inputSize,
+                                lockedColor = extendedColors.lockedDigit,
+                                morphColor = extendedColors.morphGrey,
+                                activeColor = extendedColors.activeMorphGrey,
+                                activeBgColor = Color.Transparent,
+                                isEridianActive = uiState.isSourceEridianActive,
+                                showTrailingCaret = true,
+                                caretColor = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (uiState.inputText.length > 64) {
+                            val caretId = "input_caret"
+                            val inlineContent = mapOf(
+                                caretId to InlineTextContent(
+                                    Placeholder(
+                                        width = 6.sp,
+                                        height = 18.sp,
+                                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter
+                                    )
                                 ) {
-                                    if (uiState.isSourceEridianActive && ch in '0'..'5') {
-                                        EridianGlyph(
-                                            digit = ch,
-                                            color = extendedColors.lockedDigit,
-                                            fontSize = inputSize
-                                        )
-                                    } else {
-                                        Text(
-                                            text = ch.toString(),
-                                            fontFamily = OxaniumFontFamily,
-                                            fontSize = inputSize,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = extendedColors.lockedDigit,
-                                            style = MaterialTheme.typography.displaySmall.copy(
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(start = 3.dp)
+                                            .width(2.5.dp)
+                                            .height(caretHeight)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                            )
+                            Text(
+                                text = buildAnnotatedString {
+                                    append(uiState.inputText)
+                                    appendInlineContent(caretId, "|")
+                                },
+                                inlineContent = inlineContent,
+                                fontFamily = OxaniumFontFamily,
+                                fontSize = inputSize,
+                                fontWeight = FontWeight.SemiBold,
+                                color = extendedColors.lockedDigit,
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontFamily = OxaniumFontFamily,
+                                    fontSize = inputSize,
+                                    lineHeight = inputSize * 1.18f,
+                                    letterSpacing = 0.8.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 3.dp, vertical = 2.dp)
+                            )
+                        } else {
+                            val digitSlotSize = rememberDigitSlotSize(inputSize)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start,
+                                verticalArrangement = Arrangement.spacedBy(rowSpacing)
+                            ) {
+                                uiState.inputText.forEach { ch ->
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(horizontal = tileHorizontalPad)
+                                            .padding(horizontal = slotHorizontalPad, vertical = slotVerticalPad),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (uiState.isSourceEridianActive && ch in '0'..'5') {
+                                            EridianGlyph(
+                                                digit = ch,
+                                                color = extendedColors.lockedDigit,
+                                                fontSize = inputSize
+                                            )
+                                        } else if (ch in '0'..'9') {
+                                            Box(
+                                                modifier = Modifier.size(digitSlotSize),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = ch.toString(),
+                                                    fontFamily = OxaniumFontFamily,
+                                                    fontSize = inputSize,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = extendedColors.lockedDigit,
+                                                    style = MaterialTheme.typography.displaySmall.copy(
+                                                        fontFamily = OxaniumFontFamily,
+                                                        fontSize = inputSize,
+                                                        lineHeight = inputSize * 1.15f,
+                                                        fontFeatureSettings = "tnum"
+                                                    )
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = ch.toString(),
                                                 fontFamily = OxaniumFontFamily,
                                                 fontSize = inputSize,
-                                                lineHeight = inputSize * 1.15f,
-                                                fontFeatureSettings = "tnum"
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = extendedColors.lockedDigit,
+                                                style = MaterialTheme.typography.displaySmall.copy(
+                                                    fontFamily = OxaniumFontFamily,
+                                                    fontSize = inputSize,
+                                                    lineHeight = inputSize * 1.15f,
+                                                    fontFeatureSettings = "tnum"
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .padding(start = 3.dp)
+                                        .width(2.5.dp)
+                                        .height(caretHeight)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .padding(start = 3.dp)
-                                    .width(2.5.dp)
-                                    .height(caretHeight)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
                         }
                     }
                 }
 
+                val maxLen = BaseConverter.maxInputLengthForBase(uiState.sourceBase)
                 val sourceHint = when {
                     uiState.isSourceEridianActive && uiState.inputText.isNotEmpty() ->
                         stringResource(R.string.human_base6_equivalent, uiState.inputText)
@@ -575,13 +675,29 @@ private fun ConverterWorkspace(
                     else ->
                         stringResource(R.string.digit_range_hint, BaseConverter.validDigitsHint(uiState.sourceBase))
                 }
-                Text(
-                    text = sourceHint,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = sourceHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (uiState.inputText.isNotEmpty()) {
+                        Text(
+                            text = "${uiState.inputText.length}/$maxLen",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+                }
             }
         }
 

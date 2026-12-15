@@ -163,11 +163,28 @@ object DigitMorphEngine {
             isFinal = false
         )
 
-        // 1. If output needs more digits, add zeroes to the back one by one quickly
+        val isLongSequence = initial.length > 48 || targetText.length > 48
+        val effectiveMaxSteps = when {
+            targetText.length > 96 -> 1
+            targetText.length > 48 -> maxStepsPerDigit.coerceAtMost(3)
+            else -> maxStepsPerDigit
+        }
+        val effectiveStride = if (targetText.length > 48) stride.coerceAtLeast(2) else stride
+
+        // 1. If output needs more digits, add zeroes to the back quickly
         val padAsEridian = targetIsEridian && workingEridian.isNotEmpty() && workingEridian.all { it }
+        val padRemaining = targetText.length - working.size
+        val padChunk = if (isLongSequence && padRemaining > 24) {
+            ((padRemaining + 15) / 16).coerceAtLeast(1)
+        } else {
+            1
+        }
         while (working.size < targetText.length) {
-            working.add('0')
-            workingEridian.add(padAsEridian)
+            val addCount = (targetText.length - working.size).coerceAtMost(padChunk)
+            repeat(addCount) {
+                working.add('0')
+                workingEridian.add(padAsEridian)
+            }
             frames += MorphFrame(
                 text = working.joinToString(""),
                 activeIndex = working.lastIndex,
@@ -188,8 +205,8 @@ object DigitMorphEngine {
                 val steps = buildCharSteps(
                     from = startChar,
                     to = goalChar,
-                    maxStepsPerDigit = maxStepsPerDigit,
-                    stride = stride
+                    maxStepsPerDigit = effectiveMaxSteps,
+                    stride = effectiveStride
                 )
                 steps.forEachIndexed { idx, ch ->
                     val isLastForDigit = idx == steps.lastIndex
@@ -211,7 +228,7 @@ object DigitMorphEngine {
                     lockedCountAfter = i,
                     isMutation = true
                 )
-            } else if (excessToRemove > 0) {
+            } else if (excessToRemove > 0 && !isLongSequence) {
                 actions += DigitAction(
                     index = i,
                     newChar = goalChar,
@@ -222,75 +239,130 @@ object DigitMorphEngine {
             }
         }
 
-        // 3. Execute digit actions, removing excess digits one by one from last to first
-        //    at the exact same fast length-adjustment cadence once transformation begins.
-        var removedOnFirstAction = false
-        actions.forEachIndexed { actionIdx, action ->
-            if (action.index < working.size) {
-                working[action.index] = action.newChar
-                workingEridian[action.index] = action.newEridian
-            }
-
-            if (!action.isMutation && working.size > targetText.length) {
-                // Pure lock checkpoint while shrinking: drop one trailing digit rapidly
-                working.removeAt(working.lastIndex)
-                workingEridian.removeAt(workingEridian.lastIndex)
-                frames += MorphFrame(
-                    text = working.joinToString(""),
-                    activeIndex = action.index.coerceAtMost(working.lastIndex.coerceAtLeast(0)),
-                    lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
-                    eridianMask = workingEridian.toList(),
-                    isFastLengthStep = true
-                )
-            } else {
-                val nextText = working.joinToString("")
-                val nextMask = workingEridian.toList()
-                val prev = frames.last()
-                if (nextText != prev.text ||
-                    action.lockedCountAfter != prev.lockedCount ||
-                    nextMask != prev.eridianMask
-                ) {
-                    frames += MorphFrame(
-                        text = nextText,
-                        activeIndex = action.index.coerceAtMost(working.lastIndex.coerceAtLeast(0)),
-                        lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
-                        eridianMask = nextMask
-                    )
+        // 3. Execute digit actions, removing excess digits from last to first
+        if (isLongSequence) {
+            val shrinkRemaining = working.size - targetText.length
+            if (shrinkRemaining > 0) {
+                val shrinkChunk = if (shrinkRemaining > 24) {
+                    ((shrinkRemaining + 15) / 16).coerceAtLeast(1)
+                } else {
+                    1
                 }
-            }
-
-            // On the first mutating action when shrinking, rapidly strip remaining excess digits
-            // one by one from the last digit to the first at lengthAdjustStepMs.
-            if (actionIdx == 0 && !removedOnFirstAction && working.size > targetText.length) {
-                removedOnFirstAction = true
                 while (working.size > targetText.length) {
-                    // Leave up to one removal per remaining non-mutating lock checkpoint if any
-                    val remainingLockCheckpoints = actions.drop(actionIdx + 1).count { !it.isMutation }
-                    if (working.size - targetText.length <= remainingLockCheckpoints) break
-                    working.removeAt(working.lastIndex)
-                    workingEridian.removeAt(workingEridian.lastIndex)
+                    val removeCount = (working.size - targetText.length).coerceAtMost(shrinkChunk)
+                    repeat(removeCount) {
+                        working.removeAt(working.lastIndex)
+                        workingEridian.removeAt(workingEridian.lastIndex)
+                    }
                     frames += MorphFrame(
                         text = working.joinToString(""),
                         activeIndex = working.lastIndex.coerceAtLeast(0),
-                        lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
+                        lockedCount = 0,
                         eridianMask = workingEridian.toList(),
                         isFastLengthStep = true
                     )
                 }
             }
-        }
 
-        // Safety drain for any remaining excess trailing digits at fast speed
-        while (working.size > targetText.length) {
-            working.removeAt(working.lastIndex)
-            workingEridian.removeAt(workingEridian.lastIndex)
-            frames += MorphFrame(
-                text = working.joinToString(""),
-                activeIndex = working.lastIndex.coerceAtLeast(0),
-                lockedCount = targetText.length.coerceAtMost(working.size),
-                eridianMask = workingEridian.toList(),
-                isFastLengthStep = true
-            )
+            val maxWaves = if (initial == targetText) 28 else 64
+            val waveSize = if (actions.size > maxWaves) ((actions.size + maxWaves - 1) / maxWaves) else 1
+            var actionIndex = 0
+            while (actionIndex < actions.size) {
+                val endIndex = (actionIndex + waveSize).coerceAtMost(actions.size)
+                var lastAction = actions[actionIndex]
+                for (k in actionIndex until endIndex) {
+                    val action = actions[k]
+                    if (action.index < working.size) {
+                        working[action.index] = action.newChar
+                        workingEridian[action.index] = action.newEridian
+                    }
+                    lastAction = action
+                }
+                val nextText = working.joinToString("")
+                val nextMask = workingEridian.toList()
+                val prev = frames.last()
+                if (nextText != prev.text ||
+                    lastAction.lockedCountAfter != prev.lockedCount ||
+                    nextMask != prev.eridianMask
+                ) {
+                    frames += MorphFrame(
+                        text = nextText,
+                        activeIndex = lastAction.index.coerceAtMost(working.lastIndex.coerceAtLeast(0)),
+                        lockedCount = lastAction.lockedCountAfter.coerceAtMost(working.size),
+                        eridianMask = nextMask
+                    )
+                }
+                actionIndex = endIndex
+            }
+        } else {
+            var removedOnFirstAction = false
+            actions.forEachIndexed { actionIdx, action ->
+                if (action.index < working.size) {
+                    working[action.index] = action.newChar
+                    workingEridian[action.index] = action.newEridian
+                }
+
+                if (!action.isMutation && working.size > targetText.length) {
+                    // Pure lock checkpoint while shrinking: drop one trailing digit rapidly
+                    working.removeAt(working.lastIndex)
+                    workingEridian.removeAt(workingEridian.lastIndex)
+                    frames += MorphFrame(
+                        text = working.joinToString(""),
+                        activeIndex = action.index.coerceAtMost(working.lastIndex.coerceAtLeast(0)),
+                        lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
+                        eridianMask = workingEridian.toList(),
+                        isFastLengthStep = true
+                    )
+                } else {
+                    val nextText = working.joinToString("")
+                    val nextMask = workingEridian.toList()
+                    val prev = frames.last()
+                    if (nextText != prev.text ||
+                        action.lockedCountAfter != prev.lockedCount ||
+                        nextMask != prev.eridianMask
+                    ) {
+                        frames += MorphFrame(
+                            text = nextText,
+                            activeIndex = action.index.coerceAtMost(working.lastIndex.coerceAtLeast(0)),
+                            lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
+                            eridianMask = nextMask
+                        )
+                    }
+                }
+
+                // On the first mutating action when shrinking, rapidly strip remaining excess digits
+                // one by one from the last digit to the first at lengthAdjustStepMs.
+                if (actionIdx == 0 && !removedOnFirstAction && working.size > targetText.length) {
+                    removedOnFirstAction = true
+                    while (working.size > targetText.length) {
+                        // Leave up to one removal per remaining non-mutating lock checkpoint if any
+                        val remainingLockCheckpoints = actions.drop(actionIdx + 1).count { !it.isMutation }
+                        if (working.size - targetText.length <= remainingLockCheckpoints) break
+                        working.removeAt(working.lastIndex)
+                        workingEridian.removeAt(workingEridian.lastIndex)
+                        frames += MorphFrame(
+                            text = working.joinToString(""),
+                            activeIndex = working.lastIndex.coerceAtLeast(0),
+                            lockedCount = action.lockedCountAfter.coerceAtMost(working.size),
+                            eridianMask = workingEridian.toList(),
+                            isFastLengthStep = true
+                        )
+                    }
+                }
+            }
+
+            // Safety drain for any remaining excess trailing digits at fast speed
+            while (working.size > targetText.length) {
+                working.removeAt(working.lastIndex)
+                workingEridian.removeAt(workingEridian.lastIndex)
+                frames += MorphFrame(
+                    text = working.joinToString(""),
+                    activeIndex = working.lastIndex.coerceAtLeast(0),
+                    lockedCount = targetText.length.coerceAtMost(working.size),
+                    eridianMask = workingEridian.toList(),
+                    isFastLengthStep = true
+                )
+            }
         }
 
         // Mark final frame cleanly (keep last active highlight frame intact when flipping final digit)
