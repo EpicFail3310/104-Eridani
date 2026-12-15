@@ -139,6 +139,11 @@ enum class BasePickerTarget {
     TARGET
 }
 
+enum class SettingsTab {
+    APPEARANCE,
+    SPEED
+}
+
 data class RadixUiState(
     val sourceBase: Int = 10,
     val targetBase: Int = 6,
@@ -155,8 +160,8 @@ data class RadixUiState(
     val useDynamicColor: Boolean = true,
     val isQwertyBase36: Boolean = false,
     val speedConfig: MorphSpeedConfig = MorphSpeedConfig(),
-    val showSpeedSheet: Boolean = false,
-    val showSettingsSheet: Boolean = false,
+    val showSettings: Boolean = false,
+    val selectedSettingsTab: SettingsTab = SettingsTab.APPEARANCE,
     val activePicker: BasePickerTarget? = null,
     val statusNotice: String? = null
 ) {
@@ -165,6 +170,13 @@ data class RadixUiState(
 
     val isSourceEridianActive: Boolean
         get() = sourceBase == 6 && isSourceEridianInput
+
+    val copyableOutputText: String
+        get() = if (isEridianActive) {
+            BaseConverter.formatAsEridian(targetResultText)
+        } else {
+            targetResultText
+        }
 }
 
 class RadixViewModel(
@@ -242,7 +254,13 @@ class RadixViewModel(
         if (trimmed.isEmpty()) return
 
         val maxLen = BaseConverter.maxInputLengthForBase(current.sourceBase)
-        val sanitizedAll = BaseConverter.sanitizeForBase(trimmed, current.sourceBase)
+        val senaryResult = if (current.sourceBase == 6) {
+            BaseConverter.sanitizeSenaryInput(trimmed)
+        } else {
+            null
+        }
+        val sanitizedAll = senaryResult?.digits
+            ?: BaseConverter.sanitizeForBase(trimmed, current.sourceBase)
         val sanitized = sanitizedAll.take(maxLen)
 
         if (sanitized.isEmpty()) {
@@ -255,11 +273,31 @@ class RadixViewModel(
         val notice = when {
             sanitizedAll.length > maxLen ->
                 "Trimmed input to Base ${current.sourceBase} limit ($maxLen digits)"
+            senaryResult != null ->
+                if (senaryResult.hadInvalidChars) {
+                    "Filtered invalid characters for Base ${current.sourceBase}"
+                } else {
+                    null
+                }
             sanitized.length < trimmed.length ->
                 "Filtered invalid characters for Base ${current.sourceBase}"
             else -> null
         }
-        val (startFrom, startMask) = resolveStartForInputChange(current, sanitized)
+
+        val nextSourceEridian =
+            if (current.sourceBase == 6 && senaryResult?.containedEridianSymbols == true) {
+                true
+            } else {
+                current.isSourceEridianInput
+            }
+        val stateForStart = if (nextSourceEridian != current.isSourceEridianInput) {
+            _uiState.update { it.copy(isSourceEridianInput = nextSourceEridian) }
+            current.copy(isSourceEridianInput = nextSourceEridian)
+        } else {
+            current
+        }
+
+        val (startFrom, startMask) = resolveStartForInputChange(stateForStart, sanitized)
         updateConversion(
             newInput = sanitized,
             sourceBase = current.sourceBase,
@@ -278,20 +316,21 @@ class RadixViewModel(
         _uiState.update { it.copy(activePicker = null) }
     }
 
-    fun onOpenSpeedSheet() {
-        _uiState.update { it.copy(showSpeedSheet = true) }
+    fun onOpenSettings(tab: SettingsTab = SettingsTab.APPEARANCE) {
+        _uiState.update {
+            it.copy(
+                showSettings = true,
+                selectedSettingsTab = tab
+            )
+        }
     }
 
-    fun onDismissSpeedSheet() {
-        _uiState.update { it.copy(showSpeedSheet = false) }
+    fun onSelectSettingsTab(tab: SettingsTab) {
+        _uiState.update { it.copy(selectedSettingsTab = tab) }
     }
 
-    fun onOpenSettingsSheet() {
-        _uiState.update { it.copy(showSettingsSheet = true) }
-    }
-
-    fun onDismissSettingsSheet() {
-        _uiState.update { it.copy(showSettingsSheet = false) }
+    fun onDismissSettings() {
+        _uiState.update { it.copy(showSettings = false) }
     }
 
     fun onToggleDynamicColor() {
@@ -430,32 +469,19 @@ class RadixViewModel(
         _uiState.update { it.copy(isEridianMode = next) }
 
         if (current.targetResultText.isNotEmpty()) {
-            if (next) {
-                val startText = current.displayedOutputText.ifEmpty { current.targetResultText }
-                val startMask = if (current.displayedOutputText.isNotEmpty()) {
-                    current.displayedEridianMask
-                } else {
-                    List(startText.length) { false }
-                }
-                launchMorphAnimation(
-                    startText = startText,
-                    targetText = current.targetResultText,
-                    speed = current.speedConfig,
-                    startEridianMask = startMask,
-                    targetIsEridian = true
-                )
+            val startText = current.displayedOutputText.ifEmpty { current.targetResultText }
+            val startMask = if (current.displayedOutputText.isNotEmpty()) {
+                current.displayedEridianMask
             } else {
-                morphJob?.cancel()
-                _uiState.update {
-                    it.copy(
-                        displayedOutputText = current.targetResultText,
-                        displayedEridianMask = List(current.targetResultText.length) { false },
-                        activeMorphIndex = -1,
-                        lockedDigitCount = current.targetResultText.length,
-                        isMorphing = false
-                    )
-                }
+                List(startText.length) { !next }
             }
+            launchMorphAnimation(
+                startText = startText,
+                targetText = current.targetResultText,
+                speed = current.speedConfig,
+                startEridianMask = startMask,
+                targetIsEridian = next
+            )
         }
     }
 

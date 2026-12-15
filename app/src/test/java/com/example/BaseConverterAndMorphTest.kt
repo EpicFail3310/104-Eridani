@@ -205,5 +205,51 @@ class BaseConverterAndMorphTest {
         assertTrue(frames.last().isFinal)
         assertEquals(listOf(true, true), frames.last().eridianMask)
     }
+
+    @Test
+    fun `morphing eridian output back to human flips digits one by one`() {
+        val frames = DigitMorphEngine.buildMorphFrames(
+            startText = "25",
+            targetText = "25",
+            startEridianMask = listOf(true, true),
+            targetIsEridian = false
+        )
+        assertEquals(listOf("25", "25", "25", "25"), frames.map { it.text })
+        assertEquals(listOf(true, true), frames[0].eridianMask)
+        assertEquals(listOf(false, true), frames[1].eridianMask)
+        assertEquals(0, frames[1].activeIndex)
+        assertEquals(listOf(false, false), frames[2].eridianMask)
+        assertEquals(1, frames[2].activeIndex)
+        assertTrue(frames.last().isFinal)
+        assertEquals(listOf(false, false), frames.last().eridianMask)
+    }
+
+    @Test
+    fun `eridian format and senary paste sanitization round-trip cleanly`() {
+        assertEquals("ℓǀVλ+⩝", BaseConverter.formatAsEridian("012345"))
+        assertEquals("ǀℓ+", BaseConverter.formatAsEridian("104"))
+
+        val direct = BaseConverter.sanitizeSenaryInput("ℓǀVλ+⩝")
+        assertEquals("012345", direct.digits)
+        assertTrue(direct.containedEridianSymbols)
+        assertFalse(direct.hadInvalidChars)
+
+        val spaced = BaseConverter.sanitizeSenaryInput(" ℓ ǀ V λ + ⩝ ")
+        assertEquals("012345", spaced.digits)
+        assertTrue(spaced.containedEridianSymbols)
+        assertFalse(spaced.hadInvalidChars)
+
+        val variants = BaseConverter.sanitizeSenaryInput("|│∣∀V\u0336Ɐ")
+        assertEquals("111555", variants.digits)
+        assertTrue(variants.containedEridianSymbols)
+        assertFalse(variants.hadInvalidChars)
+
+        val human = BaseConverter.sanitizeSenaryInput("104")
+        assertEquals("104", human.digits)
+        assertFalse(human.containedEridianSymbols)
+        assertFalse(human.hadInvalidChars)
+
+        assertEquals("V", BaseConverter.sanitizeForBase("V", 36))
+    }
 }
 

@@ -6,6 +6,7 @@ import com.example.domain.SpeedPreset
 import com.example.ui.BasePickerTarget
 import com.example.ui.InMemoryRadixPreferences
 import com.example.ui.RadixViewModel
+import com.example.ui.SettingsTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -172,13 +173,14 @@ class RadixViewModelTest {
     }
 
     @Test
-    fun `speed options sheet updates cycling speed and delay after input independently`() = runTest {
+    fun `speed tab in settings updates cycling speed and delay after input independently`() = runTest {
         val vm = RadixViewModel(InMemoryRadixPreferences())
         assertEquals(400L, vm.uiState.value.speedConfig.initialDelayMs)
         assertEquals(DelayPreset.DEFAULT, vm.uiState.value.speedConfig.activeDelayPreset)
 
-        vm.onOpenSpeedSheet()
-        assertTrue(vm.uiState.value.showSpeedSheet)
+        vm.onOpenSettings(SettingsTab.SPEED)
+        assertTrue(vm.uiState.value.showSettings)
+        assertEquals(SettingsTab.SPEED, vm.uiState.value.selectedSettingsTab)
 
         vm.onSelectSpeedPreset(SpeedPreset.HYPER)
         assertEquals(SpeedPreset.HYPER, vm.uiState.value.speedConfig.activeSpeedPreset)
@@ -199,8 +201,8 @@ class RadixViewModelTest {
         vm.onDelayChange(225L)
         assertEquals(225L, vm.uiState.value.speedConfig.initialDelayMs)
 
-        vm.onDismissSpeedSheet()
-        assertFalse(vm.uiState.value.showSpeedSheet)
+        vm.onDismissSettings()
+        assertFalse(vm.uiState.value.showSettings)
     }
 
     @Test
@@ -288,20 +290,27 @@ class RadixViewModelTest {
     }
 
     @Test
-    fun `dynamic color theme setting toggles and persists`() = runTest {
+    fun `full screen settings opens on appearance tab switches tabs and toggles dynamic color`() = runTest {
         val prefs = InMemoryRadixPreferences(useDynamicColor = true)
         val vm = RadixViewModel(prefs)
 
         assertTrue(vm.uiState.value.useDynamicColor)
-        vm.onOpenSettingsSheet()
-        assertTrue(vm.uiState.value.showSettingsSheet)
+        vm.onOpenSettings()
+        assertTrue(vm.uiState.value.showSettings)
+        assertEquals(SettingsTab.APPEARANCE, vm.uiState.value.selectedSettingsTab)
+
+        vm.onSelectSettingsTab(SettingsTab.SPEED)
+        assertEquals(SettingsTab.SPEED, vm.uiState.value.selectedSettingsTab)
+
+        vm.onSelectSettingsTab(SettingsTab.APPEARANCE)
+        assertEquals(SettingsTab.APPEARANCE, vm.uiState.value.selectedSettingsTab)
 
         vm.onToggleDynamicColor()
         assertFalse(vm.uiState.value.useDynamicColor)
         assertFalse(prefs.getUseDynamicColor())
 
-        vm.onDismissSettingsSheet()
-        assertFalse(vm.uiState.value.showSettingsSheet)
+        vm.onDismissSettings()
+        assertFalse(vm.uiState.value.showSettings)
     }
 
     @Test
@@ -475,6 +484,71 @@ class RadixViewModelTest {
         advanceUntilIdle()
         assertEquals("2", vm.uiState.value.displayedOutputText)
         assertEquals(listOf(false), vm.uiState.value.displayedEridianMask)
+    }
+
+    @Test
+    fun `toggling eridian mode off on eridian base 6 output morphs digits sequentially to human`() = runTest {
+        val speed = MorphSpeedConfig(SpeedPreset.FAST.progress)
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 10,
+                target = 6,
+                speedProgress = speed.clampedProgress,
+                eridianMode = true
+            )
+        )
+        vm.onDigitTap('1')
+        vm.onDigitTap('0')
+        advanceUntilIdle()
+        assertEquals("14", vm.uiState.value.displayedOutputText)
+        assertEquals(listOf(true, true), vm.uiState.value.displayedEridianMask)
+
+        vm.onToggleEridianMode()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(listOf(true, true), vm.uiState.value.displayedEridianMask)
+        assertTrue(vm.uiState.value.isMorphing)
+
+        advanceTimeBy(speed.initialDelayMs + 1)
+        assertEquals(listOf(false, true), vm.uiState.value.displayedEridianMask)
+
+        advanceTimeBy(speed.baseStepMs)
+        assertEquals(listOf(false, false), vm.uiState.value.displayedEridianMask)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isMorphing)
+    }
+
+    @Test
+    fun `copying eridian output returns eridian symbols and pasting them into base 6 decodes and activates eridian input`() = runTest {
+        val vm = RadixViewModel(
+            InMemoryRadixPreferences(
+                source = 10,
+                target = 6,
+                eridianMode = true
+            )
+        )
+        vm.onPaste("40")
+        advanceUntilIdle()
+        assertEquals("104", vm.uiState.value.targetResultText)
+        assertEquals("ǀℓ+", vm.uiState.value.copyableOutputText)
+
+        // Switching Eridian mode off returns human Base 6 text for copying
+        vm.onToggleEridianMode()
+        advanceUntilIdle()
+        assertEquals("104", vm.uiState.value.copyableOutputText)
+
+        // Pasting Eridian symbols in Base 6 (even from 0-5 tab) decodes and activates Eridian input
+        vm.onClear()
+        vm.onSelectBase(BasePickerTarget.SOURCE, 6)
+        vm.onSelectBase(BasePickerTarget.TARGET, 10)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isSourceEridianActive)
+
+        vm.onPaste("ǀℓ+⩝")
+        advanceUntilIdle()
+        assertEquals("1045", vm.uiState.value.inputText)
+        assertTrue(vm.uiState.value.isSourceEridianActive)
+        assertEquals("245", vm.uiState.value.targetResultText)
+        assertEquals(null, vm.uiState.value.statusNotice)
     }
 }
 

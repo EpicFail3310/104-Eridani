@@ -3,6 +3,8 @@ package com.example.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -34,7 +36,6 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -80,8 +81,6 @@ import com.example.ui.components.AnimatedMorphDigits
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.EridianGlyph
 import com.example.ui.components.RadixKeypad
-import com.example.ui.components.SettingsSheet
-import com.example.ui.components.SpeedOptionsSheet
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
 import com.example.ui.theme.OxaniumFontFamily
@@ -109,9 +108,10 @@ fun RadixScreen(
     val primaryColor = MaterialTheme.colorScheme.primary
     val accentColor = LocalRadixColors.current.morphHighlight
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) {
                     when (event.key) {
@@ -195,8 +195,7 @@ fun RadixScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             HeaderBar(
-                                onOpenSpeed = viewModel::onOpenSpeedSheet,
-                                onOpenSettings = viewModel::onOpenSettingsSheet
+                                onOpenSettings = { viewModel.onOpenSettings() }
                             )
                             ConverterWorkspace(
                                 uiState = uiState,
@@ -213,8 +212,9 @@ fun RadixScreen(
                                 },
                                 onReplay = viewModel::replayAnimation,
                                 onCopy = {
-                                    if (uiState.targetResultText.isNotEmpty()) {
-                                        clipboardManager.setText(AnnotatedString(uiState.targetResultText))
+                                    val textToCopy = uiState.copyableOutputText
+                                    if (textToCopy.isNotEmpty()) {
+                                        clipboardManager.setText(AnnotatedString(textToCopy))
                                         scope.launch {
                                             snackbarHostState.showSnackbar(copiedMessage)
                                         }
@@ -255,8 +255,7 @@ fun RadixScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             HeaderBar(
-                                onOpenSpeed = viewModel::onOpenSpeedSheet,
-                                onOpenSettings = viewModel::onOpenSettingsSheet
+                                onOpenSettings = { viewModel.onOpenSettings() }
                             )
                             ConverterWorkspace(
                                 uiState = uiState,
@@ -273,8 +272,9 @@ fun RadixScreen(
                                 },
                                 onReplay = viewModel::replayAnimation,
                                 onCopy = {
-                                    if (uiState.targetResultText.isNotEmpty()) {
-                                        clipboardManager.setText(AnnotatedString(uiState.targetResultText))
+                                    val textToCopy = uiState.copyableOutputText
+                                    if (textToCopy.isNotEmpty()) {
+                                        clipboardManager.setText(AnnotatedString(textToCopy))
                                         scope.launch {
                                             snackbarHostState.showSnackbar(copiedMessage)
                                         }
@@ -313,31 +313,33 @@ fun RadixScreen(
             onDismiss = viewModel::onDismissBasePicker
         )
     }
-    if (uiState.showSpeedSheet) {
-        SpeedOptionsSheet(
-            speedConfig = uiState.speedConfig,
-            canReplay = uiState.inputText.isNotEmpty(),
-            onSelectSpeedPreset = viewModel::onSelectSpeedPreset,
-            onSpeedProgressChange = viewModel::onSpeedProgressChange,
-            onSelectDelayPreset = viewModel::onSelectDelayPreset,
-            onDelayChange = viewModel::onDelayChange,
-            onSpeedOrDelayChangeFinished = viewModel::onSpeedOrDelayChangeFinished,
-            onReplay = viewModel::replayAnimation,
-            onDismiss = viewModel::onDismissSpeedSheet
-        )
-    }
-    if (uiState.showSettingsSheet) {
-        SettingsSheet(
-            useDynamicColor = uiState.useDynamicColor,
-            onToggleDynamicColor = viewModel::onToggleDynamicColor,
-            onDismiss = viewModel::onDismissSettingsSheet
-        )
+
+        AnimatedVisibility(
+            visible = uiState.showSettings,
+            enter = slideInHorizontally(initialOffsetX = { it / 5 }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it / 5 }) + fadeOut()
+        ) {
+            SettingsScreen(
+                selectedTab = uiState.selectedSettingsTab,
+                useDynamicColor = uiState.useDynamicColor,
+                speedConfig = uiState.speedConfig,
+                canReplay = uiState.inputText.isNotEmpty(),
+                onSelectTab = viewModel::onSelectSettingsTab,
+                onToggleDynamicColor = viewModel::onToggleDynamicColor,
+                onSelectSpeedPreset = viewModel::onSelectSpeedPreset,
+                onSpeedProgressChange = viewModel::onSpeedProgressChange,
+                onSelectDelayPreset = viewModel::onSelectDelayPreset,
+                onDelayChange = viewModel::onDelayChange,
+                onSpeedOrDelayChangeFinished = viewModel::onSpeedOrDelayChangeFinished,
+                onReplay = viewModel::replayAnimation,
+                onBack = viewModel::onDismissSettings
+            )
+        }
     }
 }
 
 @Composable
 private fun HeaderBar(
-    onOpenSpeed: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val extendedColors = LocalRadixColors.current
@@ -382,59 +384,32 @@ private fun HeaderBar(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Surface(
+            onClick = onOpenSettings,
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, extendedColors.cardBorder),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("settings_button")
         ) {
-            Surface(
-                onClick = onOpenSpeed,
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, extendedColors.cardBorder),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("speed_button")
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Speed,
-                        contentDescription = stringResource(R.string.speed_label),
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = stringResource(R.string.speed_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            Surface(
-                onClick = onOpenSettings,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, extendedColors.cardBorder),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("settings_button")
-            ) {
-                Box(
-                    modifier = Modifier.padding(9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = stringResource(R.string.settings_label),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = stringResource(R.string.settings_label),
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = stringResource(R.string.settings_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }

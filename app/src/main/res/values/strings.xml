@@ -44,9 +44,15 @@
     <string name="qwerty_keyboard_label">QWERTY</string>
     <string name="settings_label">Settings</string>
     <string name="settings_sheet_title">Appearance</string>
+    <string name="navigate_back">Back</string>
+    <string name="settings_appearance_tab">Appearance</string>
+    <string name="settings_speed_tab">Speed</string>
+    <string name="settings_appearance_subtitle">Customize theme colors and visual style</string>
+    <string name="settings_speed_subtitle">Tune digit morph speed and input pause</string>
     <string name="dynamic_color_title">Device Color Theme</string>
     <string name="dynamic_color_subtitle">Match your phone wallpaper colors. Turn off to use 104 Eridani\'s original colors.</string>
     <string name="dynamic_color_unsupported">Requires Android 12 or higher. Using 104 Eridani\'s original colors.</string>
     <string name="theme_preview_original">Original Palette</string>
     <string name="theme_preview_device">Device Palette</string>
+    <string name="app_version_footer">Version %1$s (Build %2$d)</string>
 </resources>
