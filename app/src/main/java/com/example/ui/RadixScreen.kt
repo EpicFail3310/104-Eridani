@@ -33,11 +33,13 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -82,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.BaseConverter
+import com.example.domain.CalcOperator
 import com.example.ui.components.AnimatedMorphDigits
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.EridianGlyph
@@ -96,9 +99,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun RadixScreen(
     viewModel: RadixViewModel,
+    calculatorViewModel: BaseCalculatorViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val calcState by calculatorViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -112,6 +117,14 @@ fun RadixScreen(
         }
     }
 
+    LaunchedEffect(calcState.statusNotice) {
+        val notice = calcState.statusNotice
+        if (!notice.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(notice)
+            calculatorViewModel.clearStatusNotice()
+        }
+    }
+
     val primaryColor = MaterialTheme.colorScheme.primary
     val accentColor = LocalRadixColors.current.morphHighlight
 
@@ -121,24 +134,57 @@ fun RadixScreen(
                 .fillMaxSize()
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) {
+                    val isCalc = uiState.selectedAppTab == AppTab.CALCULATOR
                     when (event.key) {
                         Key.Backspace -> {
-                            viewModel.onBackspace()
+                            if (isCalc) calculatorViewModel.onBackspace() else viewModel.onBackspace()
                             true
                         }
                         Key.Delete, Key.Escape -> {
-                            viewModel.onClear()
+                            if (isCalc) calculatorViewModel.onClear() else viewModel.onClear()
                             true
+                        }
+                        Key.Enter, Key.NumPadEnter -> {
+                            if (isCalc) {
+                                calculatorViewModel.onEquals()
+                                true
+                            } else {
+                                false
+                            }
                         }
                         else -> {
                             val codePoint = event.nativeKeyEvent.unicodeChar
                             if (codePoint > 0) {
-                                val ch = codePoint.toChar().uppercaseChar()
-                                if (BaseConverter.isValidCharForBase(ch, uiState.sourceBase)) {
-                                    viewModel.onDigitTap(ch)
-                                    true
+                                val ch = codePoint.toChar()
+                                if (isCalc) {
+                                    val op = CalcOperator.fromChar(ch)
+                                    when {
+                                        op != null -> {
+                                            calculatorViewModel.onOperatorTap(op)
+                                            true
+                                        }
+                                        ch == '=' -> {
+                                            calculatorViewModel.onEquals()
+                                            true
+                                        }
+                                        ch == '(' || ch == ')' -> {
+                                            calculatorViewModel.onParenthesisTap()
+                                            true
+                                        }
+                                        BaseConverter.isValidCharForBase(ch.uppercaseChar(), calcState.base) -> {
+                                            calculatorViewModel.onDigitTap(ch)
+                                            true
+                                        }
+                                        else -> false
+                                    }
                                 } else {
-                                    false
+                                    val upper = ch.uppercaseChar()
+                                    if (BaseConverter.isValidCharForBase(upper, uiState.sourceBase)) {
+                                        viewModel.onDigitTap(upper)
+                                        true
+                                    } else {
+                                        false
+                                    }
                                 }
                             } else {
                                 false
@@ -185,8 +231,57 @@ fun RadixScreen(
                 contentAlignment = Alignment.TopCenter
             ) {
                 val isWide = maxWidth >= 680.dp
+                val headerAndTabs: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HeaderBar(
+                            onOpenSettings = { viewModel.onOpenSettings() }
+                        )
+                        AppModeTabBar(
+                            selectedTab = uiState.selectedAppTab,
+                            onSelectTab = viewModel::onSelectAppTab
+                        )
+                    }
+                }
 
-                if (isWide) {
+                if (uiState.selectedAppTab == AppTab.CALCULATOR) {
+                    BaseCalculatorWorkspace(
+                        state = calcState,
+                        isQwertyBase36 = uiState.isQwertyBase36,
+                        isWide = isWide,
+                        onSelectBase = calculatorViewModel::onSelectBase,
+                        onOpenBasePicker = calculatorViewModel::onOpenBasePicker,
+                        onDismissBasePicker = calculatorViewModel::onDismissBasePicker,
+                        onDigitTap = calculatorViewModel::onDigitTap,
+                        onOperatorTap = calculatorViewModel::onOperatorTap,
+                        onParenthesisTap = calculatorViewModel::onParenthesisTap,
+                        onEqualsTap = calculatorViewModel::onEquals,
+                        onBackspace = calculatorViewModel::onBackspace,
+                        onClear = calculatorViewModel::onClear,
+                        onPaste = {
+                            val clip = clipboardManager.getText()?.text
+                            if (!clip.isNullOrBlank()) {
+                                calculatorViewModel.onPaste(clip)
+                            }
+                        },
+                        onCopy = {
+                            val textToCopy = calcState.copyableResultText
+                            if (textToCopy.isNotEmpty()) {
+                                clipboardManager.setText(AnnotatedString(textToCopy))
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(copiedMessage)
+                                }
+                            }
+                        },
+                        onToggleEridianMode = calculatorViewModel::onToggleEridianMode,
+                        onSetEridianMode = calculatorViewModel::onSetEridianMode,
+                        onSetQwertyBase36 = viewModel::onSetQwertyBase36,
+                        onToggleHistory = calculatorViewModel::onToggleHistory,
+                        onUseHistoryEntry = calculatorViewModel::onUseHistoryEntry,
+                        onClearHistory = calculatorViewModel::onClearHistory,
+                        headerContent = headerAndTabs,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (isWide) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -201,9 +296,7 @@ fun RadixScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            HeaderBar(
-                                onOpenSettings = { viewModel.onOpenSettings() }
-                            )
+                            headerAndTabs()
                             ConverterWorkspace(
                                 uiState = uiState,
                                 onOpenSourcePicker = { viewModel.onOpenBasePicker(BasePickerTarget.SOURCE) },
@@ -261,9 +354,7 @@ fun RadixScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            HeaderBar(
-                                onOpenSettings = { viewModel.onOpenSettings() }
-                            )
+                            headerAndTabs()
                             ConverterWorkspace(
                                 uiState = uiState,
                                 onOpenSourcePicker = { viewModel.onOpenBasePicker(BasePickerTarget.SOURCE) },
@@ -417,6 +508,77 @@ private fun HeaderBar(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppModeTabBar(
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extendedColors = LocalRadixColors.current
+    val tabs = listOf(
+        Triple(AppTab.CONVERTER, R.string.tab_converter, Icons.Rounded.SwapHoriz),
+        Triple(AppTab.CALCULATOR, R.string.tab_calculator, Icons.Rounded.Calculate)
+    )
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        tabs.forEach { (tab, labelRes, icon) ->
+            val selected = tab == selectedTab
+            Surface(
+                onClick = { onSelectTab(tab) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .testTag("tab_${tab.name.lowercase()}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp),
+                        tint = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
             }
         }
     }

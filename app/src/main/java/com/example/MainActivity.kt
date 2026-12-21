@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.BaseCalculatorViewModel
 import com.example.ui.RadixScreen
 import com.example.ui.RadixViewModel
 import com.example.ui.theme.RadixTheme
@@ -19,9 +20,13 @@ class MainActivity : ComponentActivity() {
             val vm: RadixViewModel = viewModel(
                 factory = RadixViewModel.factory(applicationContext)
             )
+            val calcVm: BaseCalculatorViewModel = viewModel()
             val uiState by vm.uiState.collectAsStateWithLifecycle()
             RadixTheme(dynamicColor = uiState.useDynamicColor) {
-                RadixScreen(viewModel = vm)
+                RadixScreen(
+                    viewModel = vm,
+                    calculatorViewModel = calcVm
+                )
             }
         }
     }

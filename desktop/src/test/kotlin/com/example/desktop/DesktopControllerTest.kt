@@ -1,0 +1,82 @@
+package com.example.desktop
+
+import com.example.domain.BaseConverter
+import com.example.domain.CalcEvalResult
+import com.example.domain.CalcOperator
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DesktopControllerTest {
+
+    @Test
+    fun `converts decimal to eridian base 6 and copies canonical unicode symbols`() = runTest {
+        val controller = DesktopRadixController(
+            scope = backgroundScope,
+            prefs = InMemoryRadixPreferences(source = 10, target = 6, eridianMode = true)
+        )
+        controller.onPaste("40")
+        advanceUntilIdle()
+
+        assertEquals("104", controller.uiState.value.targetResultText)
+        assertEquals("ǀℓ+", controller.uiState.value.copyableOutputText)
+    }
+
+    @Test
+    fun `supports typing eridian symbols directly into base 6`() = runTest {
+        val controller = DesktopRadixController(
+            scope = backgroundScope,
+            prefs = InMemoryRadixPreferences(source = 6, target = 10)
+        )
+        controller.onDigitTap('ǀ')
+        controller.onDigitTap('ℓ')
+        controller.onDigitTap('+')
+        controller.onDigitTap('⩝')
+        advanceUntilIdle()
+
+        assertTrue(controller.uiState.value.isSourceEridianActive)
+        assertEquals("1045", controller.uiState.value.inputText)
+        assertEquals("245", controller.uiState.value.targetResultText)
+    }
+
+    @Test
+    fun `theme mode persists and max base 36 converts accurately`() = runTest {
+        val prefs = InMemoryRadixPreferences(source = 36, target = 2, themeMode = DesktopThemeMode.DARK)
+        val controller = DesktopRadixController(scope = backgroundScope, prefs = prefs)
+
+        controller.onSelectThemeMode(DesktopThemeMode.LIGHT)
+        assertEquals(DesktopThemeMode.LIGHT, prefs.getThemeMode())
+
+        val max36 = "Z".repeat(BaseConverter.BASE36_MAX_INPUT_LENGTH)
+        controller.onPaste(max36)
+        advanceUntilIdle()
+        assertEquals(BaseConverter.convert(max36, 36, 2).targetText, controller.uiState.value.targetResultText)
+    }
+
+    @Test
+    fun `calculator evaluates hex expression, converts base, and records history`() {
+        val calc = DesktopCalculatorController()
+        calc.onSelectBase(16)
+        calc.onPaste("A + F * 2")
+        val eval = calc.uiState.value.evalResult as CalcEvalResult.Success
+        assertEquals("28", eval.formattedResult)
+        assertEquals("40", eval.decimalText)
+
+        calc.onEquals()
+        assertEquals("28", calc.uiState.value.expression)
+        assertEquals(1, calc.uiState.value.history.size)
+
+        calc.onSelectBase(6)
+        calc.onSetEridianMode(true)
+        assertEquals("104", calc.uiState.value.expression)
+        assertEquals("ǀℓ+", calc.uiState.value.copyableResultText)
+
+        calc.onOperatorTap(CalcOperator.ADD)
+        calc.onDigitTap('ǀ')
+        assertEquals("105", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedResult)
+    }
+}

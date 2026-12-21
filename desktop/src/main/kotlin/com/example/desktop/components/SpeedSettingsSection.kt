@@ -1,0 +1,363 @@
+package com.example.desktop.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.desktop.theme.JetBrainsMonoFontFamily
+import com.example.desktop.theme.LocalRadixColors
+import com.example.domain.DelayPreset
+import com.example.domain.MorphSpeedConfig
+import com.example.domain.SpeedPreset
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+@Composable
+fun SpeedSettingsSection(
+    speedConfig: MorphSpeedConfig,
+    canReplay: Boolean,
+    onSelectSpeedPreset: (SpeedPreset) -> Unit,
+    onSpeedProgressChange: (Float) -> Unit,
+    onSelectDelayPreset: (DelayPreset) -> Unit,
+    onDelayChange: (Long) -> Unit,
+    onSpeedOrDelayChangeFinished: () -> Unit,
+    onReplay: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extendedColors = LocalRadixColors.current
+    val activeSpeedPreset = speedConfig.activeSpeedPreset
+    val activeDelayPreset = speedConfig.activeDelayPreset
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Cycling Speed",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "How fast digits cycle while changing",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "${speedConfig.baseStepMs} ms",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            PresetChipGroup(
+                items = SpeedPreset.entries.map { preset ->
+                    val label = when (preset) {
+                        SpeedPreset.SLOW -> "Slow"
+                        SpeedPreset.FAST -> "Fast"
+                        SpeedPreset.TURBO -> "Turbo"
+                        SpeedPreset.HYPER -> "Hyper"
+                    }
+                    PresetChipItem(label, activeSpeedPreset == preset) { onSelectSpeedPreset(preset) }
+                },
+                borderColor = extendedColors.cardBorder
+            )
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, extendedColors.cardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Slider(
+                        value = speedConfig.clampedProgress,
+                        onValueChange = onSpeedProgressChange,
+                        onValueChangeFinished = onSpeedOrDelayChangeFinished,
+                        valueRange = 0f..1f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    SliderTickLabels(
+                        stops = listOf(
+                            SpeedPreset.SLOW.progress to "Slow",
+                            SpeedPreset.FAST.progress to "Fast",
+                            SpeedPreset.TURBO.progress to "Turbo",
+                            SpeedPreset.HYPER.progress to "Hyper"
+                        ),
+                        activeIndex = SpeedPreset.entries.indexOf(activeSpeedPreset)
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = extendedColors.cardBorder.copy(alpha = 0.7f))
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "Delay After Input",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Pause before digits start transforming",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "${speedConfig.initialDelayMs} ms",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            PresetChipGroup(
+                items = DelayPreset.entries.map { preset ->
+                    val label = when (preset) {
+                        DelayPreset.SHORT -> "Short"
+                        DelayPreset.DEFAULT -> "Default"
+                        DelayPreset.MEDIUM -> "Medium"
+                        DelayPreset.LONG -> "Long"
+                    }
+                    PresetChipItem(label, activeDelayPreset == preset) { onSelectDelayPreset(preset) }
+                },
+                borderColor = extendedColors.cardBorder
+            )
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, extendedColors.cardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Slider(
+                        value = speedConfig.initialDelayMs.toFloat(),
+                        onValueChange = { raw ->
+                            val stepped = ((raw / 25f).roundToLong() * 25L)
+                                .coerceIn(MorphSpeedConfig.MIN_DELAY_MS, MorphSpeedConfig.MAX_DELAY_MS)
+                            onDelayChange(stepped)
+                        },
+                        onValueChangeFinished = onSpeedOrDelayChangeFinished,
+                        valueRange = MorphSpeedConfig.MIN_DELAY_MS.toFloat()..MorphSpeedConfig.MAX_DELAY_MS.toFloat(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val span = (MorphSpeedConfig.MAX_DELAY_MS - MorphSpeedConfig.MIN_DELAY_MS).toFloat()
+                    SliderTickLabels(
+                        stops = listOf(
+                            0f to "${DelayPreset.SHORT.delayMs} ms",
+                            (DelayPreset.DEFAULT.delayMs - MorphSpeedConfig.MIN_DELAY_MS).toFloat() / span to "${DelayPreset.DEFAULT.delayMs} ms\n(Default)",
+                            (DelayPreset.MEDIUM.delayMs - MorphSpeedConfig.MIN_DELAY_MS).toFloat() / span to "${DelayPreset.MEDIUM.delayMs} ms",
+                            1f to "${DelayPreset.LONG.delayMs} ms"
+                        ),
+                        activeIndex = DelayPreset.entries.indexOf(activeDelayPreset)
+                    )
+                }
+            }
+        }
+
+        if (canReplay) {
+            Surface(
+                onClick = onReplay,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "Replay digit cascade",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class PresetChipItem(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun PresetChipGroup(items: List<PresetChipItem>, borderColor: Color) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth >= 290.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items.forEach { item ->
+                    PresetChip(item.label, item.selected, item.onClick, borderColor, Modifier.weight(1f))
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { item ->
+                            PresetChip(item.label, item.selected, item.onClick, borderColor, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    borderColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else borderColor),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun SliderTickLabels(
+    stops: List<Pair<Float, String>>,
+    activeIndex: Int = -1,
+    modifier: Modifier = Modifier
+) {
+    Layout(
+        modifier = modifier.fillMaxWidth(),
+        content = {
+            stops.forEachIndexed { index, (_, text) ->
+                val isActive = index == activeIndex
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.sp),
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
+                )
+            }
+        }
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val totalWidth = constraints.maxWidth
+        val totalHeight = placeables.maxOfOrNull { it.height } ?: 0
+        val trackInset = 8.dp.roundToPx().coerceAtMost(totalWidth / 4)
+        val trackSpan = (totalWidth - trackInset * 2).coerceAtLeast(1)
+        val minGap = 4.dp.roundToPx()
+
+        layout(totalWidth, totalHeight) {
+            var minX = 0
+            placeables.forEachIndexed { index, placeable ->
+                val fraction = stops[index].first.coerceIn(0f, 1f)
+                val idealX = when {
+                    fraction <= 0.001f -> 0
+                    fraction >= 0.999f -> totalWidth - placeable.width
+                    else -> (trackInset + (fraction * trackSpan).roundToInt()) - placeable.width / 2
+                }
+                val maxX = (totalWidth - placeable.width).coerceAtLeast(0)
+                val placedX = idealX.coerceIn(minX.coerceAtMost(maxX), maxX)
+                placeable.placeRelative(x = placedX, y = 0)
+                minX = placedX + placeable.width + minGap
+            }
+        }
+    }
+}

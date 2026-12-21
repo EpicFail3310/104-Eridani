@@ -55,4 +55,17 @@
     <string name="theme_preview_original">Original Palette</string>
     <string name="theme_preview_device">Device Palette</string>
     <string name="app_version_footer">Version %1$s (Build %2$d)</string>
+    <string name="tab_converter">Converter</string>
+    <string name="tab_calculator">Calculator</string>
+    <string name="calc_base_label">Base</string>
+    <string name="calc_result_label">Result</string>
+    <string name="calc_expression_placeholder">0</string>
+    <string name="calc_remainder">rem %1$s</string>
+    <string name="calc_equals">Equals</string>
+    <string name="calc_parens">Parentheses</string>
+    <string name="calc_history_title">History</string>
+    <string name="calc_history_empty">No calculations yet</string>
+    <string name="calc_clear_history">Clear history</string>
+    <string name="calc_show_history">History (%1$d)</string>
+    <string name="calc_hide_history">Hide history</string>
 </resources>

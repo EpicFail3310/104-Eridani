@@ -144,6 +144,11 @@ enum class SettingsTab {
     SPEED
 }
 
+enum class AppTab {
+    CONVERTER,
+    CALCULATOR
+}
+
 data class RadixUiState(
     val sourceBase: Int = 10,
     val targetBase: Int = 6,
@@ -161,6 +166,7 @@ data class RadixUiState(
     val isQwertyBase36: Boolean = false,
     val speedConfig: MorphSpeedConfig = MorphSpeedConfig(),
     val showSettings: Boolean = false,
+    val selectedAppTab: AppTab = AppTab.CONVERTER,
     val selectedSettingsTab: SettingsTab = SettingsTab.APPEARANCE,
     val activePicker: BasePickerTarget? = null,
     val statusNotice: String? = null
@@ -323,6 +329,10 @@ class RadixViewModel(
                 selectedSettingsTab = tab
             )
         }
+    }
+
+    fun onSelectAppTab(tab: AppTab) {
+        _uiState.update { it.copy(selectedAppTab = tab) }
     }
 
     fun onSelectSettingsTab(tab: SettingsTab) {
