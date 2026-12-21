@@ -28,6 +28,7 @@ import com.example.ui.theme.LocalRadixColors
 @Composable
 fun CalculatorOperatorBar(
     onOperatorTap: (CalcOperator) -> Unit,
+    onDecimalPointTap: () -> Unit,
     onParenthesisTap: () -> Unit,
     onEqualsTap: () -> Unit,
     modifier: Modifier = Modifier
@@ -77,6 +78,14 @@ fun CalculatorOperatorBar(
                     .testTag("calc_op_pow")
             )
             OperatorKey(
+                label = ".",
+                onClick = onDecimalPointTap,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("calc_op_dot")
+            )
+            OperatorKey(
                 label = "( )",
                 onClick = onParenthesisTap,
                 modifier = Modifier
@@ -87,7 +96,7 @@ fun CalculatorOperatorBar(
             EqualsKey(
                 onClick = onEqualsTap,
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1.1f)
                     .height(48.dp)
                     .testTag("calc_equals")
             )

@@ -4,6 +4,7 @@ import com.example.domain.BaseCalculatorEngine
 import com.example.domain.CalcEvalResult
 import com.example.domain.CalcOperator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,37 +26,74 @@ class BaseCalculatorEngineTest {
     }
 
     @Test
-    fun `reports remainder on simple division and handles negative results`() {
+    fun `reports remainder, common fraction, mixed fraction, and repeating radix`() {
         val div = BaseCalculatorEngine.evaluate("10/3", 10) as CalcEvalResult.Success
-        assertEquals("3", div.formattedResult)
+        assertEquals("3", div.formattedQuotient)
         assertEquals("1", div.formattedRemainder)
+        assertEquals("3", div.formattedDivisor)
+        assertEquals("10/3", div.formattedFraction)
+        assertEquals("3 1/3", div.formattedMixedFraction)
+        assertEquals("3.(3)", div.formattedRadix)
+        assertTrue(div.isRepeatingOrTruncated)
 
         val sub = BaseCalculatorEngine.evaluate("5-12", 10) as CalcEvalResult.Success
         assertEquals("-7", sub.formattedResult)
         assertEquals("-7", sub.decimalText)
 
-        val eridianNeg = BaseCalculatorEngine.formatValueAsEridian("-105")
-        assertEquals("−ǀℓ⩝", eridianNeg)
+        val eridianNeg = BaseCalculatorEngine.formatValueAsEridian("-105.2")
+        assertEquals("−ǀℓ⩝.V", eridianNeg)
     }
 
     @Test
-    fun `converts expression operands across bases accurately`() {
+    fun `exact rational arithmetic handles fractions and base-imal termination`() {
+        val sum10 = BaseCalculatorEngine.evaluate("1/2+1/3", 10) as CalcEvalResult.Success
+        assertEquals("5/6", sum10.formattedFraction)
+        assertEquals("0.8(3)", sum10.formattedRadix)
+
+        // 1/3 terminates cleanly as 0.2 in base 6!
+        val thirdB6 = BaseCalculatorEngine.evaluate("1/3", 6) as CalcEvalResult.Success
+        assertEquals("0.2", thirdB6.formattedRadix)
+        assertFalse(thirdB6.isRepeatingOrTruncated)
+
+        // 1/3 repeats as 0.(01) in binary!
+        val thirdB2 = BaseCalculatorEngine.evaluate("1/11", 2) as CalcEvalResult.Success
+        assertEquals("0.(01)", thirdB2.formattedRadix)
+        assertTrue(thirdB2.isRepeatingOrTruncated)
+
+        // Radix input in hex: 1.A = 1 + 10/16 = 1.625
+        val hexFrac = BaseCalculatorEngine.evaluate("1.A", 16) as CalcEvalResult.Success
+        assertEquals("1.625", hexFrac.decimalText)
+        assertEquals("D/8", hexFrac.formattedFraction)
+
+        // Negative integer exponent
+        val negPow = BaseCalculatorEngine.evaluate("2^-3", 10) as CalcEvalResult.Success
+        assertEquals("1/8", negPow.formattedFraction)
+        assertEquals("0.125", negPow.formattedRadix)
+    }
+
+    @Test
+    fun `converts expression operands including fractions across bases`() {
         val converted = BaseCalculatorEngine.convertExpressionBase("10+15*2", 10, 16)
         assertEquals("A+F*2", converted)
 
         val backToBin = BaseCalculatorEngine.convertExpressionBase("(A+5)", 16, 2)
         assertEquals("(1010+101)", backToBin)
+
+        val fracToB2 = BaseCalculatorEngine.convertExpressionBase("1.5+0.25", 10, 2)
+        assertEquals("1.1+0.01", fracToB2)
+
+        val fracToB6 = BaseCalculatorEngine.convertExpressionBase("1.5", 10, 6)
+        assertEquals("1.3", fracToB6)
     }
 
     @Test
-    fun `sanitizes pasted eridian expressions in base 6`() {
-        val (expr, sawEridian) = BaseCalculatorEngine.sanitizeExpressionForBase("ǀℓ+⩝", 6)
-        assertEquals("10+5", expr)
+    fun `sanitizes pasted eridian expressions in base 6 including radix point`() {
+        val (expr, sawEridian) = BaseCalculatorEngine.sanitizeExpressionForBase("ǀℓ.V+⩝", 6)
+        assertEquals("10.2+5", expr)
         assertTrue(sawEridian)
 
         val res = BaseCalculatorEngine.evaluate(expr, 6) as CalcEvalResult.Success
-        assertEquals("15", res.formattedResult) // 6 + 5 = 11 = 15 base 6
-        assertEquals("11", res.decimalText)
+        assertEquals("15.2", res.formattedRadix)
     }
 
     @Test
@@ -68,11 +106,16 @@ class BaseCalculatorEngineTest {
     }
 
     @Test
-    fun `appendOperator replaces trailing binary operator cleanly`() {
+    fun `appendOperator and appendDecimalPoint behave cleanly`() {
         val replaced = BaseCalculatorEngine.appendOperator("12+", CalcOperator.MUL)
         assertEquals("12*", replaced)
 
         val unary = BaseCalculatorEngine.appendOperator("", CalcOperator.SUB)
         assertEquals("-", unary)
+
+        assertEquals("0.", BaseCalculatorEngine.appendDecimalPoint("", 10))
+        assertEquals("12.3", BaseCalculatorEngine.appendDecimalPoint("12.3", 10))
+        assertEquals("12.3+0.", BaseCalculatorEngine.appendDecimalPoint("12.3+", 10))
+        assertEquals("1.A", BaseCalculatorEngine.appendDecimalPoint("1.A", 16))
     }
 }

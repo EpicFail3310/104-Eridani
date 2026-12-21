@@ -167,6 +167,10 @@ fun RadixScreen(
                                             calculatorViewModel.onEquals()
                                             true
                                         }
+                                        ch == '.' || ch == ',' -> {
+                                            calculatorViewModel.onDecimalPointTap()
+                                            true
+                                        }
                                         ch == '(' || ch == ')' -> {
                                             calculatorViewModel.onParenthesisTap()
                                             true
@@ -252,6 +256,7 @@ fun RadixScreen(
                         onOpenBasePicker = calculatorViewModel::onOpenBasePicker,
                         onDismissBasePicker = calculatorViewModel::onDismissBasePicker,
                         onDigitTap = calculatorViewModel::onDigitTap,
+                        onDecimalPointTap = calculatorViewModel::onDecimalPointTap,
                         onOperatorTap = calculatorViewModel::onOperatorTap,
                         onParenthesisTap = calculatorViewModel::onParenthesisTap,
                         onEqualsTap = calculatorViewModel::onEquals,
@@ -272,6 +277,7 @@ fun RadixScreen(
                                 }
                             }
                         },
+                        onSelectDivisionMode = calculatorViewModel::onSelectDivisionMode,
                         onToggleEridianMode = calculatorViewModel::onToggleEridianMode,
                         onSetEridianMode = calculatorViewModel::onSetEridianMode,
                         onSetQwertyBase36 = viewModel::onSetQwertyBase36,

@@ -3,6 +3,7 @@ package com.example.desktop
 import com.example.domain.BaseConverter
 import com.example.domain.CalcEvalResult
 import com.example.domain.CalcOperator
+import com.example.domain.DivisionDisplayMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -78,5 +79,26 @@ class DesktopControllerTest {
         calc.onOperatorTap(CalcOperator.ADD)
         calc.onDigitTap('ǀ')
         assertEquals("105", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedResult)
+    }
+
+    @Test
+    fun `calculator toggles between remainder and base-imal with common fractions`() {
+        val calc = DesktopCalculatorController()
+        calc.onPaste("10/3")
+        val res = calc.uiState.value.evalResult as CalcEvalResult.Success
+        assertEquals("3.(3)", res.formattedRadix)
+        assertEquals("10/3", res.formattedFraction)
+        assertEquals("3 1/3", res.formattedMixedFraction)
+        assertEquals("3.(3)", calc.uiState.value.copyableResultText)
+
+        calc.onSelectDivisionMode(DivisionDisplayMode.REMAINDER)
+        assertEquals("3 R 1", calc.uiState.value.copyableResultText)
+
+        calc.onSelectBase(6)
+        calc.onPaste("1/3")
+        val b6 = calc.uiState.value.evalResult as CalcEvalResult.Success
+        assertEquals("0.2", b6.formattedRadix)
+        calc.onToggleDivisionMode()
+        assertEquals("0.2", calc.uiState.value.copyableResultText)
     }
 }

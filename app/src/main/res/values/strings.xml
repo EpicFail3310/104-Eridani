@@ -61,6 +61,12 @@
     <string name="calc_result_label">Result</string>
     <string name="calc_expression_placeholder">0</string>
     <string name="calc_remainder">rem %1$s</string>
+    <string name="calc_remainder_short">R %1$s</string>
+    <string name="calc_remainder_of">of %1$s</string>
+    <string name="calc_division_mode_remainder">Remainder</string>
+    <string name="calc_fraction_label">Fraction: %1$s</string>
+    <string name="calc_mixed_label">Mixed: %1$s</string>
+    <string name="calc_decimal_point">Radix point</string>
     <string name="calc_equals">Equals</string>
     <string name="calc_parens">Parentheses</string>
     <string name="calc_history_title">History</string>

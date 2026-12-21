@@ -6,6 +6,7 @@ import com.example.domain.BaseConverter
 import com.example.domain.CalcEvalResult
 import com.example.domain.CalcHistoryEntry
 import com.example.domain.CalcOperator
+import com.example.domain.DivisionDisplayMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,7 @@ data class BaseCalculatorUiState(
     val base: Int = 10,
     val expression: String = "",
     val evalResult: CalcEvalResult = CalcEvalResult.Empty,
+    val divisionMode: DivisionDisplayMode = DivisionDisplayMode.RADIX,
     val isEridianMode: Boolean = false,
     val showHistory: Boolean = false,
     val showBasePicker: Boolean = false,
@@ -26,10 +28,18 @@ data class BaseCalculatorUiState(
 
     val copyableResultText: String
         get() = when (val res = evalResult) {
-            is CalcEvalResult.Success -> if (isEridianActive) {
-                BaseCalculatorEngine.formatValueAsEridian(res.formattedResult)
-            } else {
-                res.formattedResult
+            is CalcEvalResult.Success -> {
+                val raw = when {
+                    res.rational.isInteger -> res.formattedQuotient
+                    divisionMode == DivisionDisplayMode.REMAINDER && res.formattedRemainder != null ->
+                        "${res.formattedQuotient} R ${res.formattedRemainder}"
+                    else -> res.formattedRadix
+                }
+                if (isEridianActive) {
+                    BaseCalculatorEngine.formatValueAsEridian(raw)
+                } else {
+                    raw
+                }
             }
             else -> ""
         }
@@ -60,6 +70,14 @@ class BaseCalculatorViewModel : ViewModel() {
         if (current.expression.length >= MAX_EXPRESSION_LENGTH) return
 
         val nextExpr = current.expression + resolved.uppercaseChar()
+        updateExpression(nextExpr)
+    }
+
+    fun onDecimalPointTap() {
+        val current = _uiState.value
+        if (current.expression.length >= MAX_EXPRESSION_LENGTH) return
+        val nextExpr = BaseCalculatorEngine.appendDecimalPoint(current.expression, current.base)
+        if (nextExpr == current.expression) return
         updateExpression(nextExpr)
     }
 
@@ -97,19 +115,31 @@ class BaseCalculatorViewModel : ViewModel() {
         val current = _uiState.value
         val res = BaseCalculatorEngine.evaluate(current.expression, current.base)
         if (res is CalcEvalResult.Success) {
+            val displaySummary = when {
+                res.rational.isInteger -> res.formattedQuotient
+                current.divisionMode == DivisionDisplayMode.REMAINDER && res.formattedRemainder != null ->
+                    "${res.formattedQuotient} R ${res.formattedRemainder}"
+                else -> res.formattedRadix
+            }
+            val nextExpression = when {
+                res.rational.isInteger -> res.formattedQuotient
+                current.divisionMode == DivisionDisplayMode.REMAINDER -> res.formattedFraction ?: res.plainRadixResult
+                else -> res.plainRadixResult
+            }
             val entry = CalcHistoryEntry(
                 id = nextHistoryId++,
                 base = current.base,
                 expression = current.expression,
-                result = res.formattedResult,
+                result = displaySummary,
                 decimalResult = res.decimalText,
-                isEridian = current.isEridianActive
+                isEridian = current.isEridianActive,
+                exactFraction = res.formattedFraction
             )
             val updatedHistory = (listOf(entry) + current.history).take(MAX_HISTORY_SIZE)
             _uiState.update {
                 it.copy(
-                    expression = res.formattedResult,
-                    evalResult = BaseCalculatorEngine.evaluate(res.formattedResult, current.base),
+                    expression = nextExpression,
+                    evalResult = BaseCalculatorEngine.evaluate(nextExpression, current.base),
                     history = updatedHistory,
                     statusNotice = null
                 )
@@ -161,6 +191,21 @@ class BaseCalculatorViewModel : ViewModel() {
         }
     }
 
+    fun onSelectDivisionMode(mode: DivisionDisplayMode) {
+        _uiState.update { it.copy(divisionMode = mode) }
+    }
+
+    fun onToggleDivisionMode() {
+        _uiState.update {
+            val next = if (it.divisionMode == DivisionDisplayMode.REMAINDER) {
+                DivisionDisplayMode.RADIX
+            } else {
+                DivisionDisplayMode.REMAINDER
+            }
+            it.copy(divisionMode = next)
+        }
+    }
+
     fun onToggleEridianMode() {
         val current = _uiState.value
         if (current.base != 6) return
@@ -187,8 +232,9 @@ class BaseCalculatorViewModel : ViewModel() {
 
     fun onUseHistoryEntry(entry: CalcHistoryEntry) {
         val current = _uiState.value
+        val sourceExpr = entry.exactFraction ?: entry.result
         val valueInCurrentBase = BaseCalculatorEngine.convertExpressionBase(
-            expression = entry.result,
+            expression = sourceExpr,
             oldBase = entry.base,
             newBase = current.base
         )

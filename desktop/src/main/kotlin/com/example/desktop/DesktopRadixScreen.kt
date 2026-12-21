@@ -239,6 +239,15 @@ fun DesktopRadixScreen(
                         true
                     }
 
+                    cmd && event.key == Key.D -> {
+                        if (isCalc) {
+                            calculatorController.onToggleDivisionMode()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
                     cmd && event.isShiftPressed && event.key == Key.S -> {
                         if (!isCalc) {
                             controller.onSwapBases()
@@ -284,6 +293,10 @@ fun DesktopRadixScreen(
                                 }
                                 ch == '=' -> {
                                     calculatorController.onEquals()
+                                    true
+                                }
+                                ch == '.' || ch == ',' -> {
+                                    calculatorController.onDecimalPointTap()
                                     true
                                 }
                                 ch == '(' || ch == ')' -> {
@@ -372,6 +385,7 @@ fun DesktopRadixScreen(
                             onOpenBasePicker = calculatorController::onOpenBasePicker,
                             onDismissBasePicker = calculatorController::onDismissBasePicker,
                             onDigitTap = calculatorController::onDigitTap,
+                            onDecimalPointTap = calculatorController::onDecimalPointTap,
                             onOperatorTap = calculatorController::onOperatorTap,
                             onParenthesisTap = calculatorController::onParenthesisTap,
                             onEqualsTap = calculatorController::onEquals,
@@ -379,6 +393,7 @@ fun DesktopRadixScreen(
                             onClear = calculatorController::onClear,
                             onPaste = pasteInput,
                             onCopy = copyOutput,
+                            onSelectDivisionMode = calculatorController::onSelectDivisionMode,
                             onToggleEridianMode = calculatorController::onToggleEridianMode,
                             onSetEridianMode = calculatorController::onSetEridianMode,
                             onSetQwertyBase36 = controller::onSetQwertyBase36,

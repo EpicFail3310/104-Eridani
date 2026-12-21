@@ -90,8 +90,7 @@ compose.desktop {
             targetFormats(
                 TargetFormat.Msi,
                 TargetFormat.Exe,
-                TargetFormat.Deb,
-                TargetFormat.Dmg
+                TargetFormat.Deb
             )
             packageName = "104 Eridani"
             packageVersion = packageVer
@@ -114,14 +113,6 @@ compose.desktop {
                 debMaintainer = "maintainers@104eridani.local"
                 menuGroup = "Utility"
                 iconFile.set(project.file("icons/icon.png"))
-            }
-
-            macOS {
-                bundleID = "com.aistudio.eridani104"
-                val macIcon = project.file("icons/icon.icns")
-                if (macIcon.exists()) {
-                    iconFile.set(macIcon)
-                }
             }
         }
     }

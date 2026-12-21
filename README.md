@@ -10,13 +10,13 @@ Push to `main` (or create a `v*` tag) to automatically build and attach download
 - **Windows installer:** `104-Eridani-Windows-Setup.msi`
 - **Linux (Debian/Ubuntu):** `104-Eridani-Linux.deb`
 - **Linux (portable):** `104-Eridani-Linux-Portable.tar.gz`
-- **macOS:** `104-Eridani-macOS.dmg`
 - **Android:** `104-Eridani.apk`
 
 ## PC Keyboard Shortcuts
 
 - `0–9` / `A–Z` — Type digits valid for the active base (also accepts Eridian symbols in Base 6)
-- `+` `-` `*` `/` `%` `^` `(` `)` — Operators and parentheses in the Calculator tab
+- `+` `-` `*` `/` `%` `^` `.` `(` `)` — Operators, radix point, and parentheses in the Calculator tab
+- `Ctrl+D` — Toggle Remainder vs base-imal (Decimal / Senary / Binary / etc.) output in the Calculator tab
 - `Enter` / `=` — Evaluate expression and save to history in the Calculator tab
 - `Ctrl+1` / `Ctrl+2` / `Ctrl+Tab` — Switch between Converter and Calculator tabs
 - `Ctrl+C` / `Ctrl+V` — Copy output/result or paste (auto-detects Eridian symbols `ℓ ǀ V λ + ⩝`)
