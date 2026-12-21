@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Release (Android & PC)
 
 on:
   workflow_dispatch:
@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,12 +20,12 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 9.3.1
+          gradle-version: '9.3.1'
 
       - name: Ensure debug keystore exists
         run: |
@@ -54,6 +55,7 @@ jobs:
       - name: Publish APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             TAG="${GITHUB_REF_NAME}"
@@ -61,11 +63,240 @@ jobs:
             TAG="build-${GITHUB_RUN_NUMBER}"
           fi
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" 104-Eridani.apk --clobber
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" 104-Eridani.apk --repo "$GH_REPO" --clobber
           else
             gh release create "$TAG" 104-Eridani.apk \
+              --repo "$GH_REPO" \
               --title "104 Eridani $TAG" \
-              --notes "Automated APK build v1.0.${GITHUB_RUN_NUMBER} (versionCode $((100 + GITHUB_RUN_NUMBER))) from commit ${GITHUB_SHA::7}" \
+              --notes "Automated build v1.0.${GITHUB_RUN_NUMBER} (versionCode $((100 + GITHUB_RUN_NUMBER))) from commit ${GITHUB_SHA::7}. Includes Android APK and PC desktop builds (Windows, Linux, macOS)." \
+              --latest
+          fi
+
+  build-windows:
+    name: Build Windows Desktop
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Compute version
+        id: ver
+        shell: bash
+        run: |
+          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Windows portable app
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          gradle createDistributable "-PradixVersionCode=${{ steps.ver.outputs.code }}" "-PradixVersionName=${{ steps.ver.outputs.name }}" --no-daemon
+
+      - name: Package Windows portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out-windows | Out-Null
+          $appDir = Get-ChildItem -Path "desktop/build/compose/binaries/main/app" -Directory | Select-Object -First 1
+          if (-not $appDir) { throw "No built Windows app directory found in desktop/build/compose/binaries/main/app" }
+          Compress-Archive -Path $appDir.FullName -DestinationPath "out-windows/104-Eridani-Windows-Portable.zip" -Force
+
+      - name: Build Windows MSI installer
+        working-directory: desktop
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          gradle packageMsi "-PradixVersionCode=${{ steps.ver.outputs.code }}" "-PradixVersionName=${{ steps.ver.outputs.name }}" --no-daemon
+
+      - name: Collect Windows MSI if built
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem -Path "desktop/build/compose/binaries/main/msi" -Filter "*.msi" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($msi) {
+            Copy-Item $msi.FullName -Destination "out-windows/104-Eridani-Windows-Setup.msi" -Force
+          }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: out-windows/*
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux Desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Ensure Linux packaging tools exist
+        run: sudo apt-get update && sudo apt-get install -y fakeroot binutils dpkg-dev
+
+      - name: Compute version
+        id: ver
+        run: |
+          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Linux portable app
+        working-directory: desktop
+        run: gradle createDistributable -PradixVersionCode="${{ steps.ver.outputs.code }}" -PradixVersionName="${{ steps.ver.outputs.name }}" --no-daemon
+
+      - name: Package Linux portable tarball
+        run: |
+          mkdir -p out-linux
+          APP_DIR="$(find desktop/build/compose/binaries/main/app -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$APP_DIR"
+          APP_NAME="$(basename "$APP_DIR")"
+          echo "Packaging Linux app directory: $APP_NAME"
+          tar -czf "out-linux/104-Eridani-Linux-Portable.tar.gz" -C "desktop/build/compose/binaries/main/app" "$APP_NAME"
+
+      - name: Build Linux DEB package
+        working-directory: desktop
+        continue-on-error: true
+        run: gradle packageDeb -PradixVersionCode="${{ steps.ver.outputs.code }}" -PradixVersionName="${{ steps.ver.outputs.name }}" --no-daemon
+
+      - name: Collect Linux DEB if built
+        run: |
+          DEB=$(find desktop/build/compose/binaries/main/deb -name "*.deb" 2>/dev/null | head -n 1 || true)
+          if [ -n "$DEB" ]; then
+            cp "$DEB" out-linux/104-Eridani-Linux.deb
+          fi
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: out-linux/*
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS Desktop
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Generate macOS .icns icon
+        run: |
+          ICONSET=desktop/icons/icon.iconset
+          mkdir -p "$ICONSET"
+          for sz in 16 32 128 256 512; do
+            sips -s format png -z $sz $sz desktop/icons/icon.png --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+            sz2=$((sz * 2))
+            sips -s format png -z $sz2 $sz2 desktop/icons/icon.png --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$ICONSET" -o desktop/icons/icon.icns
+          rm -rf "$ICONSET"
+
+      - name: Compute version
+        id: ver
+        run: |
+          echo "code=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build macOS DMG
+        working-directory: desktop
+        run: gradle packageDmg -PradixVersionCode="${{ steps.ver.outputs.code }}" -PradixVersionName="${{ steps.ver.outputs.name }}" --no-daemon
+
+      - name: Collect macOS DMG
+        run: |
+          mkdir -p out-macos
+          DMG=$(find desktop/build/compose/binaries/main/dmg -name "*.dmg" | head -n 1)
+          test -n "$DMG"
+          cp "$DMG" out-macos/104-Eridani-macOS.dmg
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: out-macos/*
+          if-no-files-found: error
+
+  publish-desktop:
+    name: Attach PC Builds to Release
+    needs: [build, build-windows, build-linux, build-macos]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built desktop artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify built desktop artifacts
+        run: |
+          shopt -s nullglob
+          ls -lh release-assets || true
+          FILES=(release-assets/*)
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "ERROR: No PC desktop artifacts were produced. Check the build-windows, build-linux, and build-macos job logs."
+            exit 1
+          fi
+
+      - name: Upload PC builds to the same GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="build-${GITHUB_RUN_NUMBER}"
+          fi
+
+          FILES=(release-assets/*)
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --repo "$GH_REPO" --clobber
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --repo "$GH_REPO" \
+              --title "104 Eridani $TAG" \
+              --notes "Automated build v1.0.${GITHUB_RUN_NUMBER} (build $((100 + GITHUB_RUN_NUMBER))) from commit ${GITHUB_SHA::7}. Includes PC desktop builds (Windows, Linux, macOS)." \
               --latest
           fi
