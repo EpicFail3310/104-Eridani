@@ -63,6 +63,8 @@
     <string name="calc_remainder">rem %1$s</string>
     <string name="calc_remainder_short">R %1$s</string>
     <string name="calc_remainder_of">of %1$s</string>
+    <string name="calc_remainder_line">Remainder: %1$s</string>
+    <string name="calc_division_mode_fraction">Fraction</string>
     <string name="calc_division_mode_remainder">Remainder</string>
     <string name="calc_fraction_label">Fraction: %1$s</string>
     <string name="calc_mixed_label">Mixed: %1$s</string>

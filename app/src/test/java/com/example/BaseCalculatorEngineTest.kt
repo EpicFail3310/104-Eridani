@@ -118,4 +118,22 @@ class BaseCalculatorEngineTest {
         assertEquals("12.3+0.", BaseCalculatorEngine.appendDecimalPoint("12.3+", 10))
         assertEquals("1.A", BaseCalculatorEngine.appendDecimalPoint("1.A", 16))
     }
+
+    @Test
+    fun `parses common fractions for stacked display and uses slash for division`() {
+        assertEquals("/", CalcOperator.DIV.displaySymbol)
+        assertEquals("3 / 5", BaseCalculatorEngine.formatDisplayExpression("3/5"))
+
+        val segments = BaseCalculatorEngine.parseDisplaySegments("3/5+7/4", 10)
+        assertEquals(3, segments.size)
+        assertEquals(com.example.domain.ExprSegment.Fraction("3", "5"), segments[0])
+        assertEquals(com.example.domain.ExprSegment.Text(" + "), segments[1])
+        assertEquals(com.example.domain.ExprSegment.Fraction("7", "4"), segments[2])
+
+        val paren = BaseCalculatorEngine.parseDisplaySegments("(1+2)/(3+4)", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Fraction("1+2", "3+4")), paren)
+
+        val partial = BaseCalculatorEngine.parseDisplaySegments("3/", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Fraction("3", "")), partial)
+    }
 }

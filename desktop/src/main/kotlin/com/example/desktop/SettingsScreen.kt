@@ -413,8 +413,8 @@ private fun KeyboardShortcutsCard() {
     val extendedColors = LocalRadixColors.current
     val shortcuts = listOf(
         "0–9 / A–Z" to "Type digits valid for the active base",
-        "+ − × ÷ % ^ . ( )" to "Operators, radix point & parentheses (Calculator)",
-        "Ctrl+D" to "Toggle Remainder vs base-imal display (Calculator)",
+        "+ − × / % ^ . ( )" to "Operators, radix point & parentheses (Calculator)",
+        "Ctrl+D" to "Cycle Fraction / base-imal / Remainder (Calculator)",
         "Enter / =" to "Evaluate & save to history in Calculator tab",
         "Ctrl+1 / Ctrl+2 / Ctrl+Tab" to "Switch between Converter and Calculator tabs",
         "Ctrl+C / Ctrl+V" to "Copy result or paste (supports ℓ ǀ V λ + ⩝)",

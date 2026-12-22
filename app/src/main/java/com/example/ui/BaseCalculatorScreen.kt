@@ -2,6 +2,7 @@ package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +57,7 @@ import com.example.domain.CalcEvalResult
 import com.example.domain.CalcHistoryEntry
 import com.example.domain.CalcOperator
 import com.example.domain.DivisionDisplayMode
+import com.example.domain.ExprSegment
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.CalculatorOperatorBar
 import com.example.ui.components.EridianGlyph
@@ -403,28 +407,40 @@ private fun CalculatorCardsSection(
                             state.expression.length <= 24 -> 22.sp
                             else -> 18.sp
                         }
-                        if (state.isEridianActive) {
-                            EridianExpressionText(
-                                expression = state.expression,
-                                fontSize = exprFontSize,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        } else {
-                            Text(
-                                text = BaseCalculatorEngine.formatDisplayExpression(state.expression),
-                                fontFamily = OxaniumFontFamily,
-                                fontSize = exprFontSize,
-                                lineHeight = exprFontSize * 1.25f,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        when {
+                            state.divisionMode == DivisionDisplayMode.FRACTION && state.expression.contains('/') -> {
+                                StackedExpressionDisplay(
+                                    expression = state.expression,
+                                    base = state.base,
+                                    fontSize = exprFontSize,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    isEridian = state.isEridianActive
+                                )
+                            }
+                            state.isEridianActive -> {
+                                EridianExpressionText(
+                                    expression = state.expression,
+                                    fontSize = exprFontSize,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            else -> {
+                                Text(
+                                    text = BaseCalculatorEngine.formatDisplayExpression(state.expression),
+                                    fontFamily = OxaniumFontFamily,
+                                    fontSize = exprFontSize,
+                                    lineHeight = exprFontSize * 1.25f,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
 
                 HorizontalDivider(color = extendedColors.cardBorder.copy(alpha = 0.7f))
 
-                // Division display mode toggle: Radix ("Decimal" / "Senary" / "Binary" / ...) vs Remainder
+                // 3-way division display mode toggle: Fraction | Decimal (or Senary/Binary/etc.) | Remainder
                 DivisionModeToggleBar(
                     selectedMode = state.divisionMode,
                     radixLabel = BaseCalculatorEngine.radixModeLabel(state.base),
@@ -436,7 +452,7 @@ private fun CalculatorCardsSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calc_result_display"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     when (val res = state.evalResult) {
                         CalcEvalResult.Empty -> {
@@ -454,159 +470,186 @@ private fun CalculatorCardsSection(
                             )
                         }
                         is CalcEvalResult.Success -> {
-                            val showRemainderHero =
-                                state.divisionMode == DivisionDisplayMode.REMAINDER && res.hasRemainder
-
-                            if (showRemainderHero && res.formattedRemainder != null) {
-                                val quotientText = res.formattedQuotient
-                                val resultFontSize = when {
-                                    quotientText.length <= 8 -> 34.sp
-                                    quotientText.length <= 16 -> 26.sp
-                                    else -> 20.sp
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(modifier = Modifier.align(Alignment.CenterVertically)) {
-                                        if (state.isEridianActive) {
-                                            EridianExpressionText(
-                                                expression = "= $quotientText",
-                                                fontSize = resultFontSize,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        } else {
-                                            Text(
-                                                text = "= ${quotientText.replace('-', '−')}",
-                                                fontFamily = OxaniumFontFamily,
-                                                fontSize = resultFontSize,
-                                                lineHeight = resultFontSize * 1.15f,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
+                            when (state.divisionMode) {
+                                DivisionDisplayMode.FRACTION -> {
+                                    if (!res.rational.isInteger && res.formattedFraction != null) {
+                                        val parts = res.formattedFraction.split('/')
+                                        val numText = parts.getOrElse(0) { "" }.replace('-', '−')
+                                        val denText = parts.getOrElse(1) { "" }
+                                        val fracFontSize = when {
+                                            maxOf(numText.length, denText.length) <= 4 -> 26.sp
+                                            maxOf(numText.length, denText.length) <= 8 -> 20.sp
+                                            else -> 16.sp
                                         }
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "=",
+                                                fontFamily = OxaniumFontFamily,
+                                                fontSize = 30.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.align(Alignment.CenterVertically)
+                                            )
+                                            StackedFraction(
+                                                numerator = numText,
+                                                denominator = denText,
+                                                fontSize = fracFontSize,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                isEridian = state.isEridianActive,
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterVertically)
+                                                    .testTag("calc_stacked_fraction_result")
+                                            )
+                                            res.formattedMixedFraction?.let { mixed ->
+                                                val spaceIdx = mixed.indexOf(' ')
+                                                val slashIdx = mixed.indexOf('/')
+                                                if (spaceIdx > 0 && slashIdx > spaceIdx) {
+                                                    val whole = mixed.substring(0, spaceIdx).replace('-', '−')
+                                                    val mNum = mixed.substring(spaceIdx + 1, slashIdx)
+                                                    val mDen = mixed.substring(slashIdx + 1)
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        modifier = Modifier
+                                                            .align(Alignment.CenterVertically)
+                                                            .padding(start = 6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "(",
+                                                            fontFamily = OxaniumFontFamily,
+                                                            fontSize = 18.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        if (state.isEridianActive) {
+                                                            EridianExpressionText(
+                                                                expression = whole,
+                                                                fontSize = 18.sp,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                formatOperators = false
+                                                            )
+                                                        } else {
+                                                            Text(
+                                                                text = whole,
+                                                                fontFamily = OxaniumFontFamily,
+                                                                fontSize = 18.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        StackedFraction(
+                                                            numerator = mNum,
+                                                            denominator = mDen,
+                                                            fontSize = 13.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            isEridian = state.isEridianActive
+                                                        )
+                                                        Text(
+                                                            text = ")",
+                                                            fontFamily = OxaniumFontFamily,
+                                                            fontSize = 18.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        ResultValueText(
+                                            value = res.formattedQuotient,
+                                            isEridian = state.isEridianActive
+                                        )
                                     }
+                                }
 
-                                    // High-visibility Remainder badge
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
-                                        modifier = Modifier
-                                            .align(Alignment.CenterVertically)
-                                            .testTag("calc_remainder_badge")
-                                    ) {
+                                DivisionDisplayMode.RADIX -> {
+                                    val mainText = if (res.rational.isInteger) {
+                                        res.formattedQuotient
+                                    } else {
+                                        res.formattedRadix
+                                    }
+                                    ResultValueText(
+                                        value = mainText,
+                                        isEridian = state.isEridianActive
+                                    )
+                                }
+
+                                DivisionDisplayMode.REMAINDER -> {
+                                    ResultValueText(
+                                        value = res.formattedQuotient,
+                                        isEridian = state.isEridianActive
+                                    )
+                                    if (res.hasRemainder && res.formattedRemainder != null) {
+                                        // Calm, understated remainder placed directly under the result in matching surface colors
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 2.dp)
+                                                .testTag("calc_remainder_line"),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "R",
-                                                fontFamily = JetBrainsMonoFontFamily,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = MaterialTheme.colorScheme.primary
+                                                text = "Remainder:",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             if (state.isEridianActive) {
                                                 EridianExpressionText(
                                                     expression = res.formattedRemainder,
-                                                    fontSize = 20.sp,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    fontSize = 16.sp,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     formatOperators = false
                                                 )
                                             } else {
                                                 Text(
                                                     text = res.formattedRemainder.replace('-', '−'),
                                                     fontFamily = OxaniumFontFamily,
-                                                    fontSize = 20.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                    fontSize = 16.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                             }
                                             res.formattedDivisor?.let { divText ->
                                                 Text(
-                                                    text = stringResource(R.string.calc_remainder_of, divText),
-                                                    fontFamily = JetBrainsMonoFontFamily,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                                    text = "(${stringResource(R.string.calc_remainder_of, divText)})",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
                                     }
                                 }
-                            } else {
-                                val mainText = if (res.rational.isInteger) {
-                                    res.formattedQuotient
-                                } else {
-                                    res.formattedRadix
-                                }
-                                val resultFontSize = when {
-                                    mainText.length <= 10 -> 32.sp
-                                    mainText.length <= 18 -> 24.sp
-                                    else -> 18.sp
-                                }
-                                if (state.isEridianActive) {
-                                    EridianExpressionText(
-                                        expression = "= $mainText",
-                                        fontSize = resultFontSize,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                } else {
-                                    Text(
-                                        text = "= ${mainText.replace('-', '−')}",
-                                        fontFamily = OxaniumFontFamily,
-                                        fontSize = resultFontSize,
-                                        lineHeight = resultFontSize * 1.2f,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
                             }
 
-                            // Fraction / Mixed / Equivalent chips
-                            val hasChips = res.formattedFraction != null ||
-                                state.isEridianActive ||
-                                state.base != 10
-                            if (hasChips) {
+                            // Subtle equivalent info row (Base 6 human digits / Decimal equivalent)
+                            val showHumanBase6 = state.isEridianActive
+                            val showDecEquiv = state.base != 10
+                            if (showHumanBase6 || showDecEquiv) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    res.formattedFraction?.let { frac ->
-                                        ResultMetaChip(
-                                            label = "Frac",
-                                            value = frac.replace('-', '−'),
-                                            isEridian = state.isEridianActive,
-                                            highlighted = true,
-                                            modifier = Modifier.testTag("calc_fraction_chip")
-                                        )
-                                    }
-                                    res.formattedMixedFraction?.let { mixed ->
-                                        ResultMetaChip(
-                                            label = "Mixed",
-                                            value = mixed.replace('-', '−'),
-                                            isEridian = state.isEridianActive,
-                                            highlighted = false,
-                                            modifier = Modifier.testTag("calc_mixed_chip")
-                                        )
-                                    }
-                                    if (state.isEridianActive) {
-                                        val humanText = if (res.rational.isInteger) res.formattedQuotient else res.formattedRadix
+                                    if (showHumanBase6) {
+                                        val humanText = when {
+                                            res.rational.isInteger -> res.formattedQuotient
+                                            state.divisionMode == DivisionDisplayMode.FRACTION ->
+                                                res.formattedFraction ?: res.formattedQuotient
+                                            state.divisionMode == DivisionDisplayMode.REMAINDER ->
+                                                res.formattedQuotient
+                                            else -> res.formattedRadix
+                                        }
                                         ResultMetaChip(
                                             label = "Base 6",
-                                            value = humanText.replace('-', '−'),
-                                            isEridian = false,
-                                            highlighted = false
+                                            value = humanText.replace('-', '−')
                                         )
                                     }
-                                    if (state.base != 10) {
+                                    if (showDecEquiv) {
                                         ResultMetaChip(
                                             label = "Dec",
-                                            value = res.decimalText.replace('-', '−'),
-                                            isEridian = false,
-                                            highlighted = false
+                                            value = res.decimalText.replace('-', '−')
                                         )
                                     }
                                 }
@@ -764,21 +807,51 @@ private fun CalculatorCardsSection(
 }
 
 @Composable
+private fun ResultValueText(
+    value: String,
+    isEridian: Boolean
+) {
+    val resultFontSize = when {
+        value.length <= 10 -> 32.sp
+        value.length <= 18 -> 24.sp
+        else -> 18.sp
+    }
+    if (isEridian) {
+        EridianExpressionText(
+            expression = "= $value",
+            fontSize = resultFontSize,
+            color = MaterialTheme.colorScheme.primary
+        )
+    } else {
+        Text(
+            text = "= ${value.replace('-', '−')}",
+            fontFamily = OxaniumFontFamily,
+            fontSize = resultFontSize,
+            lineHeight = resultFontSize * 1.2f,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+@Composable
 private fun DivisionModeToggleBar(
     selectedMode: DivisionDisplayMode,
     radixLabel: String,
     onSelectMode: (DivisionDisplayMode) -> Unit
 ) {
     val extendedColors = LocalRadixColors.current
+    val options = listOf(
+        DivisionDisplayMode.FRACTION to stringResource(R.string.calc_division_mode_fraction),
+        DivisionDisplayMode.RADIX to radixLabel,
+        DivisionDisplayMode.REMAINDER to stringResource(R.string.calc_division_mode_remainder)
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        listOf(
-            DivisionDisplayMode.RADIX to radixLabel,
-            DivisionDisplayMode.REMAINDER to stringResource(R.string.calc_division_mode_remainder)
-        ).forEach { (mode, label) ->
+        options.forEach { (mode, label) ->
             val selected = mode == selectedMode
             Surface(
                 onClick = { onSelectMode(mode) },
@@ -799,11 +872,11 @@ private fun DivisionModeToggleBar(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -819,26 +892,153 @@ private fun DivisionModeToggleBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StackedExpressionDisplay(
+    expression: String,
+    base: Int,
+    fontSize: TextUnit,
+    color: Color,
+    isEridian: Boolean
+) {
+    val segments = BaseCalculatorEngine.parseDisplaySegments(expression, base)
+    val fracSize = (fontSize.value * 0.72f).coerceAtLeast(13f).sp
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        segments.forEach { seg ->
+            when (seg) {
+                is ExprSegment.Text -> {
+                    Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                        if (isEridian) {
+                            EridianExpressionText(
+                                expression = seg.text,
+                                fontSize = fontSize,
+                                color = color,
+                                formatOperators = false
+                            )
+                        } else {
+                            Text(
+                                text = seg.text,
+                                fontFamily = OxaniumFontFamily,
+                                fontSize = fontSize,
+                                lineHeight = fontSize * 1.2f,
+                                fontWeight = FontWeight.SemiBold,
+                                color = color
+                            )
+                        }
+                    }
+                }
+                is ExprSegment.Fraction -> {
+                    StackedFraction(
+                        numerator = seg.numerator,
+                        denominator = seg.denominator,
+                        fontSize = fracSize,
+                        color = color,
+                        isEridian = isEridian,
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .padding(horizontal = 3.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackedFraction(
+    numerator: String,
+    denominator: String,
+    fontSize: TextUnit,
+    color: Color,
+    isEridian: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.width(IntrinsicSize.Max),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(min = 20.dp)
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isEridian) {
+                EridianExpressionText(
+                    expression = numerator,
+                    fontSize = fontSize,
+                    color = color,
+                    formatOperators = false
+                )
+            } else {
+                Text(
+                    text = BaseCalculatorEngine.formatDisplayExpression(numerator),
+                    fontFamily = OxaniumFontFamily,
+                    fontSize = fontSize,
+                    lineHeight = fontSize * 1.05f,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    maxLines = 1
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(color)
+        )
+        Box(
+            modifier = Modifier
+                .widthIn(min = 20.dp)
+                .padding(horizontal = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (denominator.isEmpty()) {
+                Text(
+                    text = " ",
+                    fontFamily = OxaniumFontFamily,
+                    fontSize = fontSize,
+                    lineHeight = fontSize * 1.05f
+                )
+            } else if (isEridian) {
+                EridianExpressionText(
+                    expression = denominator,
+                    fontSize = fontSize,
+                    color = color,
+                    formatOperators = false
+                )
+            } else {
+                Text(
+                    text = BaseCalculatorEngine.formatDisplayExpression(denominator),
+                    fontFamily = OxaniumFontFamily,
+                    fontSize = fontSize,
+                    lineHeight = fontSize * 1.05f,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ResultMetaChip(
     label: String,
     value: String,
-    isEridian: Boolean,
-    highlighted: Boolean,
     modifier: Modifier = Modifier
 ) {
     val extendedColors = LocalRadixColors.current
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        },
-        border = BorderStroke(
-            1.dp,
-            if (highlighted) MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f) else extendedColors.cardBorder
-        ),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, extendedColors.cardBorder),
         modifier = modifier
     ) {
         Row(
@@ -852,22 +1052,13 @@ private fun ResultMetaChip(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (isEridian) {
-                EridianExpressionText(
-                    expression = value,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    formatOperators = false
-                )
-            } else {
-                Text(
-                    text = value,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            Text(
+                text = value,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }

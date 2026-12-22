@@ -16,7 +16,7 @@ Push to `main` (or create a `v*` tag) to automatically build and attach download
 
 - `0–9` / `A–Z` — Type digits valid for the active base (also accepts Eridian symbols in Base 6)
 - `+` `-` `*` `/` `%` `^` `.` `(` `)` — Operators, radix point, and parentheses in the Calculator tab
-- `Ctrl+D` — Toggle Remainder vs base-imal (Decimal / Senary / Binary / etc.) output in the Calculator tab
+- `Ctrl+D` — Cycle between Fraction, base-imal (Decimal / Senary / Binary / etc.), and Remainder modes in the Calculator tab
 - `Enter` / `=` — Evaluate expression and save to history in the Calculator tab
 - `Ctrl+1` / `Ctrl+2` / `Ctrl+Tab` — Switch between Converter and Calculator tabs
 - `Ctrl+C` / `Ctrl+V` — Copy output/result or paste (auto-detects Eridian symbols `ℓ ǀ V λ + ⩝`)

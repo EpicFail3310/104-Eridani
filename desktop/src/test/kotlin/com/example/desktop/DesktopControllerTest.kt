@@ -82,23 +82,25 @@ class DesktopControllerTest {
     }
 
     @Test
-    fun `calculator toggles between remainder and base-imal with common fractions`() {
+    fun `calculator cycles between fraction, base-imal, and remainder modes`() {
         val calc = DesktopCalculatorController()
         calc.onPaste("10/3")
         val res = calc.uiState.value.evalResult as CalcEvalResult.Success
         assertEquals("3.(3)", res.formattedRadix)
         assertEquals("10/3", res.formattedFraction)
         assertEquals("3 1/3", res.formattedMixedFraction)
+        // Default mode is FRACTION
+        assertEquals("10/3", calc.uiState.value.copyableResultText)
+
+        calc.onToggleDivisionMode() // -> RADIX
         assertEquals("3.(3)", calc.uiState.value.copyableResultText)
 
-        calc.onSelectDivisionMode(DivisionDisplayMode.REMAINDER)
+        calc.onToggleDivisionMode() // -> REMAINDER
         assertEquals("3 R 1", calc.uiState.value.copyableResultText)
 
         calc.onSelectBase(6)
         calc.onPaste("1/3")
-        val b6 = calc.uiState.value.evalResult as CalcEvalResult.Success
-        assertEquals("0.2", b6.formattedRadix)
-        calc.onToggleDivisionMode()
+        calc.onSelectDivisionMode(DivisionDisplayMode.RADIX)
         assertEquals("0.2", calc.uiState.value.copyableResultText)
     }
 }

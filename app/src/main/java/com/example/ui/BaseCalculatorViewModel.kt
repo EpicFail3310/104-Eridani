@@ -16,7 +16,7 @@ data class BaseCalculatorUiState(
     val base: Int = 10,
     val expression: String = "",
     val evalResult: CalcEvalResult = CalcEvalResult.Empty,
-    val divisionMode: DivisionDisplayMode = DivisionDisplayMode.RADIX,
+    val divisionMode: DivisionDisplayMode = DivisionDisplayMode.FRACTION,
     val isEridianMode: Boolean = false,
     val showHistory: Boolean = false,
     val showBasePicker: Boolean = false,
@@ -31,6 +31,8 @@ data class BaseCalculatorUiState(
             is CalcEvalResult.Success -> {
                 val raw = when {
                     res.rational.isInteger -> res.formattedQuotient
+                    divisionMode == DivisionDisplayMode.FRACTION ->
+                        res.formattedFraction ?: res.formattedQuotient
                     divisionMode == DivisionDisplayMode.REMAINDER && res.formattedRemainder != null ->
                         "${res.formattedQuotient} R ${res.formattedRemainder}"
                     else -> res.formattedRadix
@@ -117,14 +119,16 @@ class BaseCalculatorViewModel : ViewModel() {
         if (res is CalcEvalResult.Success) {
             val displaySummary = when {
                 res.rational.isInteger -> res.formattedQuotient
+                current.divisionMode == DivisionDisplayMode.FRACTION ->
+                    res.formattedFraction ?: res.formattedQuotient
                 current.divisionMode == DivisionDisplayMode.REMAINDER && res.formattedRemainder != null ->
                     "${res.formattedQuotient} R ${res.formattedRemainder}"
                 else -> res.formattedRadix
             }
             val nextExpression = when {
                 res.rational.isInteger -> res.formattedQuotient
-                current.divisionMode == DivisionDisplayMode.REMAINDER -> res.formattedFraction ?: res.plainRadixResult
-                else -> res.plainRadixResult
+                current.divisionMode == DivisionDisplayMode.RADIX -> res.plainRadixResult
+                else -> res.formattedFraction ?: res.plainRadixResult
             }
             val entry = CalcHistoryEntry(
                 id = nextHistoryId++,
@@ -197,10 +201,10 @@ class BaseCalculatorViewModel : ViewModel() {
 
     fun onToggleDivisionMode() {
         _uiState.update {
-            val next = if (it.divisionMode == DivisionDisplayMode.REMAINDER) {
-                DivisionDisplayMode.RADIX
-            } else {
-                DivisionDisplayMode.REMAINDER
+            val next = when (it.divisionMode) {
+                DivisionDisplayMode.FRACTION -> DivisionDisplayMode.RADIX
+                DivisionDisplayMode.RADIX -> DivisionDisplayMode.REMAINDER
+                DivisionDisplayMode.REMAINDER -> DivisionDisplayMode.FRACTION
             }
             it.copy(divisionMode = next)
         }

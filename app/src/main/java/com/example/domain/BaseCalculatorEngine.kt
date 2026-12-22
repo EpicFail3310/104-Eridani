@@ -11,7 +11,7 @@ enum class CalcOperator(
     ADD('+', "+", 1),
     SUB('-', "−", 1),
     MUL('*', "×", 2),
-    DIV('/', "÷", 2),
+    DIV('/', "/", 2),
     MOD('%', "%", 2),
     POW('^', "^", 3, rightAssociative = true);
 
@@ -31,8 +31,17 @@ enum class CalcOperator(
 }
 
 enum class DivisionDisplayMode {
-    REMAINDER,
-    RADIX
+    FRACTION,
+    RADIX,
+    REMAINDER
+}
+
+/**
+ * Display segment for rendering calculator expressions with real stacked common fractions.
+ */
+sealed interface ExprSegment {
+    data class Text(val text: String) : ExprSegment
+    data class Fraction(val numerator: String, val denominator: String) : ExprSegment
 }
 
 /**
@@ -243,7 +252,144 @@ object BaseCalculatorEngine {
     }
 
     /**
-     * Formats an expression with nice math symbols (`−`, `×`, `÷`) for human display.
+     * Parses [expression] into alternating [ExprSegment.Text] and [ExprSegment.Fraction] pieces
+     * so `3/5 + 7/4` renders as stacked vertical fractions.
+     * Supports numbers (including `.`), hex/base-36 digits, parenthesized groups `(a+b)/(c+d)`,
+     * and incomplete live input like `3/`.
+     */
+    fun parseDisplaySegments(expression: String, base: Int): List<ExprSegment> {
+        if (expression.isEmpty()) return emptyList()
+        val segments = mutableListOf<ExprSegment>()
+        val textBuf = StringBuilder()
+
+        fun flushText() {
+            if (textBuf.isNotEmpty()) {
+                val formatted = formatDisplayExpression(textBuf.toString())
+                if (formatted.isNotEmpty()) {
+                    // Keep natural spacing around stacked fractions
+                    val needsLeadingSpace = textBuf.first() == ' ' || CalcOperator.fromChar(textBuf.first()) != null
+                    val needsTrailingSpace = textBuf.last() == ' ' || CalcOperator.fromChar(textBuf.last()) != null
+                    val prefix = if (segments.isNotEmpty() && needsLeadingSpace && !formatted.startsWith(" ")) " " else ""
+                    val suffix = if (needsTrailingSpace && !formatted.endsWith(" ")) " " else ""
+                    segments += ExprSegment.Text("$prefix$formatted$suffix")
+                }
+                textBuf.clear()
+            }
+        }
+
+        var i = 0
+        while (i < expression.length) {
+            val ch = expression[i]
+            if (ch == '/') {
+                // Extract the numerator directly before '/' from textBuf
+                val num = extractTrailingFractionOperand(textBuf, base)
+                if (num != null) {
+                    val (trimmedBefore, numStr) = num
+                    textBuf.clear()
+                    textBuf.append(trimmedBefore)
+                    flushText()
+
+                    // Extract the denominator right after '/'
+                    val (denStr, nextIdx) = readLeadingFractionOperand(expression, i + 1, base)
+                    segments += ExprSegment.Fraction(
+                        numerator = stripOuterParensIfBalanced(numStr),
+                        denominator = stripOuterParensIfBalanced(denStr)
+                    )
+                    i = nextIdx
+                    continue
+                }
+            }
+            textBuf.append(ch)
+            i++
+        }
+        flushText()
+        return segments
+    }
+
+    private fun extractTrailingFractionOperand(buf: StringBuilder, base: Int): Pair<String, String>? {
+        var end = buf.length
+        while (end > 0 && buf[end - 1].isWhitespace()) end--
+        if (end == 0) return null
+
+        val start: Int = if (buf[end - 1] == ')') {
+            var depth = 0
+            var idx = end - 1
+            while (idx >= 0) {
+                when (buf[idx]) {
+                    ')' -> depth++
+                    '(' -> {
+                        depth--
+                        if (depth == 0) break
+                    }
+                }
+                idx--
+            }
+            if (depth != 0) return null
+            idx
+        } else {
+            var idx = end - 1
+            while (idx >= 0 && (isOperandChar(buf[idx], base) || buf[idx] == '.')) {
+                idx--
+            }
+            val opStart = idx + 1
+            if (opStart == end) return null
+            opStart
+        }
+
+        val before = buf.substring(0, start)
+        val operand = buf.substring(start, end)
+        return before to operand
+    }
+
+    private fun readLeadingFractionOperand(expression: String, startIndex: Int, base: Int): Pair<String, Int> {
+        var i = startIndex
+        while (i < expression.length && expression[i].isWhitespace()) i++
+        if (i >= expression.length) return "" to i
+
+        if (expression[i] == '(') {
+            val start = i
+            var depth = 0
+            while (i < expression.length) {
+                when (expression[i]) {
+                    '(' -> depth++
+                    ')' -> {
+                        depth--
+                        if (depth == 0) {
+                            i++
+                            break
+                        }
+                    }
+                }
+                i++
+            }
+            return expression.substring(start, i) to i
+        }
+
+        val start = i
+        while (i < expression.length && (isOperandChar(expression[i], base) || expression[i] == '.')) {
+            i++
+        }
+        return expression.substring(start, i) to i
+    }
+
+    private fun stripOuterParensIfBalanced(raw: String): String {
+        val s = raw.trim()
+        if (s.length < 2 || s.first() != '(' || s.last() != ')') return s
+        var depth = 0
+        for (i in s.indices) {
+            when (s[i]) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0 && i < s.lastIndex) return s
+                }
+            }
+        }
+        return if (depth == 0) s.substring(1, s.lastIndex) else s
+    }
+
+    /**
+     * Formats an expression with nice math symbols (`−`, `×`, `/`) for human display.
      */
     fun formatDisplayExpression(expression: String): String {
         val out = StringBuilder(expression.length + 8)
