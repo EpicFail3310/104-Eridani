@@ -22,7 +22,12 @@ class MainActivity : ComponentActivity() {
             )
             val calcVm: BaseCalculatorViewModel = viewModel()
             val uiState by vm.uiState.collectAsStateWithLifecycle()
-            RadixTheme(dynamicColor = uiState.useDynamicColor) {
+            RadixTheme(
+                themeMode = uiState.themeMode,
+                themePreset = uiState.themePreset,
+                customThemeConfig = uiState.customThemeConfig,
+                dynamicColor = uiState.useDynamicColor
+            ) {
                 RadixScreen(
                     viewModel = vm,
                     calculatorViewModel = calcVm

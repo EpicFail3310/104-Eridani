@@ -56,10 +56,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.example.domain.AppThemePreset
+import com.example.domain.CustomThemeConfig
 import com.example.domain.DelayPreset
 import com.example.domain.MorphSpeedConfig
 import com.example.domain.SpeedPreset
 import com.example.ui.components.SpeedSettingsSection
+import com.example.ui.components.ThemeModeSelectorCard
+import com.example.ui.components.ThemePresetGallery
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
 
@@ -67,10 +72,17 @@ import com.example.ui.theme.LocalRadixColors
 fun SettingsScreen(
     selectedTab: SettingsTab,
     useDynamicColor: Boolean,
+    themeMode: AppThemeMode,
+    themePreset: AppThemePreset,
+    customThemeConfig: CustomThemeConfig,
     speedConfig: MorphSpeedConfig,
     canReplay: Boolean,
     onSelectTab: (SettingsTab) -> Unit,
     onToggleDynamicColor: () -> Unit,
+    onSelectThemeMode: (AppThemeMode) -> Unit,
+    onSelectThemePreset: (AppThemePreset) -> Unit,
+    onUpdateCustomTheme: (CustomThemeConfig) -> Unit,
+    onResetCustomTheme: () -> Unit,
     onSelectSpeedPreset: (SpeedPreset) -> Unit,
     onSpeedProgressChange: (Float) -> Unit,
     onSelectDelayPreset: (DelayPreset) -> Unit,
@@ -190,12 +202,29 @@ fun SettingsScreen(
                     ) {
                         when (activeTab) {
                             SettingsTab.APPEARANCE -> {
+                                val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                                val effectiveDynamic = useDynamicColor &&
+                                    themePreset == AppThemePreset.DEFAULT &&
+                                    supportsDynamicColor
                                 SettingsSectionHeader(
                                     title = stringResource(R.string.settings_appearance_tab),
                                     subtitle = stringResource(R.string.settings_appearance_subtitle)
                                 )
+                                ThemeModeSelectorCard(
+                                    themeMode = themeMode,
+                                    onSelectThemeMode = onSelectThemeMode
+                                )
+                                ThemePresetGallery(
+                                    selectedPreset = themePreset,
+                                    effectiveDynamic = effectiveDynamic,
+                                    themeMode = themeMode,
+                                    customConfig = customThemeConfig,
+                                    onSelectPreset = onSelectThemePreset,
+                                    onUpdateCustomConfig = onUpdateCustomTheme,
+                                    onResetCustomConfig = onResetCustomTheme
+                                )
                                 AppearanceSettingsSection(
-                                    useDynamicColor = useDynamicColor,
+                                    useDynamicColor = effectiveDynamic,
                                     onToggleDynamicColor = onToggleDynamicColor
                                 )
                             }

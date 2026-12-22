@@ -28,6 +28,7 @@ import com.example.ui.theme.LocalRadixColors
 @Composable
 fun CalculatorOperatorBar(
     onOperatorTap: (CalcOperator) -> Unit,
+    onSqrtTap: () -> Unit,
     onDecimalPointTap: () -> Unit,
     onParenthesisTap: () -> Unit,
     onEqualsTap: () -> Unit,
@@ -56,6 +57,14 @@ fun CalculatorOperatorBar(
                         .testTag("calc_op_${op.name.lowercase()}")
                 )
             }
+            OperatorKey(
+                label = "√",
+                onClick = onSqrtTap,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .testTag("calc_op_sqrt")
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

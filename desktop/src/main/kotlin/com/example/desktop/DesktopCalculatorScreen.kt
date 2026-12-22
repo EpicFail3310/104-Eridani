@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +72,7 @@ fun DesktopCalculatorWorkspace(
     onDigitTap: (Char) -> Unit,
     onDecimalPointTap: () -> Unit,
     onOperatorTap: (CalcOperator) -> Unit,
+    onSqrtTap: () -> Unit,
     onParenthesisTap: () -> Unit,
     onEqualsTap: () -> Unit,
     onBackspace: () -> Unit,
@@ -80,7 +80,6 @@ fun DesktopCalculatorWorkspace(
     onPaste: () -> Unit,
     onCopy: () -> Unit,
     onSelectDivisionMode: (DivisionDisplayMode) -> Unit,
-    onToggleEridianMode: () -> Unit,
     onSetEridianMode: (Boolean) -> Unit,
     onSetQwertyBase36: (Boolean) -> Unit,
     onToggleHistory: () -> Unit,
@@ -112,7 +111,6 @@ fun DesktopCalculatorWorkspace(
                     onPaste = onPaste,
                     onCopy = onCopy,
                     onSelectDivisionMode = onSelectDivisionMode,
-                    onToggleEridianMode = onToggleEridianMode,
                     onToggleHistory = onToggleHistory,
                     onUseHistoryEntry = onUseHistoryEntry,
                     onClearHistory = onClearHistory
@@ -127,6 +125,7 @@ fun DesktopCalculatorWorkspace(
             ) {
                 CalculatorOperatorBar(
                     onOperatorTap = onOperatorTap,
+                    onSqrtTap = onSqrtTap,
                     onDecimalPointTap = onDecimalPointTap,
                     onParenthesisTap = onParenthesisTap,
                     onEqualsTap = onEqualsTap
@@ -164,7 +163,6 @@ fun DesktopCalculatorWorkspace(
                     onPaste = onPaste,
                     onCopy = onCopy,
                     onSelectDivisionMode = onSelectDivisionMode,
-                    onToggleEridianMode = onToggleEridianMode,
                     onToggleHistory = onToggleHistory,
                     onUseHistoryEntry = onUseHistoryEntry,
                     onClearHistory = onClearHistory
@@ -176,6 +174,7 @@ fun DesktopCalculatorWorkspace(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 CalculatorOperatorBar(
                     onOperatorTap = onOperatorTap,
+                    onSqrtTap = onSqrtTap,
                     onDecimalPointTap = onDecimalPointTap,
                     onParenthesisTap = onParenthesisTap,
                     onEqualsTap = onEqualsTap
@@ -213,7 +212,6 @@ private fun CalculatorCardsSection(
     onPaste: () -> Unit,
     onCopy: () -> Unit,
     onSelectDivisionMode: (DivisionDisplayMode) -> Unit,
-    onToggleEridianMode: () -> Unit,
     onToggleHistory: () -> Unit,
     onUseHistoryEntry: (CalcHistoryEntry) -> Unit,
     onClearHistory: () -> Unit
@@ -441,8 +439,15 @@ private fun CalculatorCardsSection(
                             )
                         }
                         is CalcEvalResult.Success -> {
-                            when (state.divisionMode) {
-                                DivisionDisplayMode.FRACTION -> {
+                            when {
+                                res.isIrrational -> {
+                                    ResultValueText(
+                                        value = res.formattedRadix,
+                                        isEridian = state.isEridianActive,
+                                        isApprox = true
+                                    )
+                                }
+                                state.divisionMode == DivisionDisplayMode.FRACTION -> {
                                     if (!res.rational.isInteger && res.formattedFraction != null) {
                                         val parts = res.formattedFraction.split('/')
                                         val numText = parts.getOrElse(0) { "" }.replace('-', '−')
@@ -533,7 +538,7 @@ private fun CalculatorCardsSection(
                                     }
                                 }
 
-                                DivisionDisplayMode.RADIX -> {
+                                state.divisionMode == DivisionDisplayMode.RADIX -> {
                                     val mainText = if (res.rational.isInteger) {
                                         res.formattedQuotient
                                     } else {
@@ -545,7 +550,7 @@ private fun CalculatorCardsSection(
                                     )
                                 }
 
-                                DivisionDisplayMode.REMAINDER -> {
+                                else -> {
                                     ResultValueText(
                                         value = res.formattedQuotient,
                                         isEridian = state.isEridianActive
@@ -602,6 +607,7 @@ private fun CalculatorCardsSection(
                                 ) {
                                     if (showHumanBase6) {
                                         val humanText = when {
+                                            res.isIrrational -> "≈ ${res.formattedRadix}"
                                             res.rational.isInteger -> res.formattedQuotient
                                             state.divisionMode == DivisionDisplayMode.FRACTION ->
                                                 res.formattedFraction ?: res.formattedQuotient
@@ -615,69 +621,20 @@ private fun CalculatorCardsSection(
                                         )
                                     }
                                     if (showDecEquiv) {
+                                        val decDisplay = if (res.isIrrational) {
+                                            "≈ ${res.decimalText}"
+                                        } else {
+                                            res.decimalText
+                                        }
                                         ResultMetaChip(
                                             label = "Dec",
-                                            value = res.decimalText.replace('-', '−')
+                                            value = decDisplay.replace('-', '−')
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                }
-            }
-        }
-
-        // Eridian toggle for Base 6
-        AnimatedVisibility(visible = state.base == 6) {
-            Surface(
-                onClick = onToggleEridianMode,
-                shape = RoundedCornerShape(12.dp),
-                color = if (state.isEridianMode) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                },
-                border = BorderStroke(
-                    1.dp,
-                    if (state.isEridianMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else extendedColors.cardBorder
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Eridian Numerology",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ('0'..'5').forEach { eridianDigit ->
-                                EridianGlyph(
-                                    digit = eridianDigit,
-                                    color = if (state.isEridianMode) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
-                    Switch(
-                        checked = state.isEridianMode,
-                        onCheckedChange = { onToggleEridianMode() }
-                    )
                 }
             }
         }
@@ -752,7 +709,11 @@ private fun CalculatorCardsSection(
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text(
-                                        text = "= ${entry.result.replace('-', '−')}",
+                                        text = if (entry.result.startsWith("≈")) {
+                                            entry.result.replace('-', '−')
+                                        } else {
+                                            "= ${entry.result.replace('-', '−')}"
+                                        },
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.labelMedium,
@@ -772,8 +733,10 @@ private fun CalculatorCardsSection(
 @Composable
 private fun ResultValueText(
     value: String,
-    isEridian: Boolean
+    isEridian: Boolean,
+    isApprox: Boolean = false
 ) {
+    val prefix = if (isApprox) "≈" else "="
     val resultFontSize = when {
         value.length <= 10 -> 34.sp
         value.length <= 18 -> 26.sp
@@ -781,13 +744,13 @@ private fun ResultValueText(
     }
     if (isEridian) {
         EridianExpressionText(
-            expression = "= $value",
+            expression = "$prefix $value",
             fontSize = resultFontSize,
             color = MaterialTheme.colorScheme.primary
         )
     } else {
         Text(
-            text = "= ${value.replace('-', '−')}",
+            text = "$prefix ${value.replace('-', '−')}",
             fontFamily = OxaniumFontFamily,
             fontSize = resultFontSize,
             lineHeight = resultFontSize * 1.2f,

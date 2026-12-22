@@ -49,8 +49,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.desktop.components.SpeedSettingsSection
+import com.example.desktop.components.ThemePresetGallery
 import com.example.desktop.theme.JetBrainsMonoFontFamily
 import com.example.desktop.theme.LocalRadixColors
+import com.example.domain.AppThemePreset
+import com.example.domain.CustomThemeConfig
 import com.example.domain.DelayPreset
 import com.example.domain.MorphSpeedConfig
 import com.example.domain.SpeedPreset
@@ -59,10 +62,15 @@ import com.example.domain.SpeedPreset
 fun SettingsScreen(
     selectedTab: SettingsTab,
     themeMode: DesktopThemeMode,
+    themePreset: AppThemePreset,
+    customThemeConfig: CustomThemeConfig,
     speedConfig: MorphSpeedConfig,
     canReplay: Boolean,
     onSelectTab: (SettingsTab) -> Unit,
     onSelectThemeMode: (DesktopThemeMode) -> Unit,
+    onSelectThemePreset: (AppThemePreset) -> Unit,
+    onUpdateCustomTheme: (CustomThemeConfig) -> Unit,
+    onResetCustomTheme: () -> Unit,
     onSelectSpeedPreset: (SpeedPreset) -> Unit,
     onSpeedProgressChange: (Float) -> Unit,
     onSelectDelayPreset: (DelayPreset) -> Unit,
@@ -177,6 +185,14 @@ fun SettingsScreen(
                                 ThemeModeSection(
                                     themeMode = themeMode,
                                     onSelectThemeMode = onSelectThemeMode
+                                )
+                                ThemePresetGallery(
+                                    selectedPreset = themePreset,
+                                    themeMode = themeMode,
+                                    customConfig = customThemeConfig,
+                                    onSelectPreset = onSelectThemePreset,
+                                    onUpdateCustomConfig = onUpdateCustomTheme,
+                                    onResetCustomConfig = onResetCustomTheme
                                 )
                                 KeyboardShortcutsCard()
                             }
@@ -354,7 +370,7 @@ private fun ThemeModeSection(
                 }
                 Column {
                     Text(
-                        text = "Color Theme",
+                        text = "Display Mode",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -413,7 +429,7 @@ private fun KeyboardShortcutsCard() {
     val extendedColors = LocalRadixColors.current
     val shortcuts = listOf(
         "0–9 / A–Z" to "Type digits valid for the active base",
-        "+ − × / % ^ . ( )" to "Operators, radix point & parentheses (Calculator)",
+        "+ − × / % ^ √ . ( )" to "Operators, root (or R for base < 28), radix point & parens",
         "Ctrl+D" to "Cycle Fraction / base-imal / Remainder (Calculator)",
         "Enter / =" to "Evaluate & save to history in Calculator tab",
         "Ctrl+1 / Ctrl+2 / Ctrl+Tab" to "Switch between Converter and Calculator tabs",

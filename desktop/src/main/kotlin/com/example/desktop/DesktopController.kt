@@ -1,6 +1,8 @@
 package com.example.desktop
 
+import com.example.domain.AppThemePreset
 import com.example.domain.BaseConverter
+import com.example.domain.CustomThemeConfig
 import com.example.domain.DelayPreset
 import com.example.domain.DigitMorphEngine
 import com.example.domain.MorphFrame
@@ -44,6 +46,8 @@ data class RadixUiState(
     val isEridianMode: Boolean = false,
     val isSourceEridianInput: Boolean = false,
     val themeMode: DesktopThemeMode = DesktopThemeMode.DARK,
+    val themePreset: AppThemePreset = AppThemePreset.DEFAULT,
+    val customThemeConfig: CustomThemeConfig = CustomThemeConfig(),
     val isQwertyBase36: Boolean = true,
     val speedConfig: MorphSpeedConfig = MorphSpeedConfig(),
     val showSettings: Boolean = false,
@@ -76,6 +80,8 @@ class DesktopRadixController(
             targetBase = prefs.getTargetBase(6),
             isEridianMode = prefs.getEridianMode(false),
             themeMode = prefs.getThemeMode(DesktopThemeMode.DARK),
+            themePreset = prefs.getThemePreset(AppThemePreset.DEFAULT),
+            customThemeConfig = prefs.getCustomThemeConfig(CustomThemeConfig()),
             isQwertyBase36 = prefs.getQwertyBase36(true),
             speedConfig = MorphSpeedConfig(
                 cyclingProgress = prefs.getSpeedProgress(SpeedPreset.FAST.progress),
@@ -243,6 +249,31 @@ class DesktopRadixController(
         val current = _uiState.value
         savePrefs(current.copy(themeMode = mode))
         _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun onSelectThemePreset(preset: AppThemePreset) {
+        val current = _uiState.value
+        savePrefs(current.copy(themePreset = preset))
+        _uiState.update { it.copy(themePreset = preset) }
+    }
+
+    fun onUpdateCustomTheme(config: CustomThemeConfig) {
+        val current = _uiState.value
+        val updated = current.copy(
+            themePreset = AppThemePreset.CUSTOM,
+            customThemeConfig = config
+        )
+        savePrefs(updated)
+        _uiState.update {
+            it.copy(
+                themePreset = AppThemePreset.CUSTOM,
+                customThemeConfig = config
+            )
+        }
+    }
+
+    fun onResetCustomTheme() {
+        onUpdateCustomTheme(CustomThemeConfig())
     }
 
     fun onSetQwertyBase36(enabled: Boolean) {
@@ -456,7 +487,9 @@ class DesktopRadixController(
             delayAfterInputMs = state.speedConfig.initialDelayMs,
             isEridianMode = state.isEridianMode,
             themeMode = state.themeMode,
-            isQwertyBase36 = state.isQwertyBase36
+            isQwertyBase36 = state.isQwertyBase36,
+            themePreset = state.themePreset,
+            customThemeConfig = state.customThemeConfig
         )
     }
 

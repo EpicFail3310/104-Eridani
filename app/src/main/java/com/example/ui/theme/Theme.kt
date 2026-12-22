@@ -2,6 +2,7 @@ package com.example.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -13,6 +14,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.example.domain.AppThemePreset
+import com.example.domain.CustomThemeConfig
+import com.example.domain.ThemePaletteTokens
+
+enum class AppThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
 
 @Immutable
 data class RadixExtendedColors(
@@ -37,113 +47,113 @@ val LocalRadixColors = staticCompositionLocalOf {
     )
 }
 
-private val DarkColorScheme = darkColorScheme(
-    primary = DarkPrimary,
-    onPrimary = DarkOnPrimary,
-    primaryContainer = DarkPrimaryContainer,
-    onPrimaryContainer = DarkOnPrimaryContainer,
-    secondary = DarkSecondary,
-    onSecondary = DarkOnSecondary,
-    secondaryContainer = DarkSecondaryContainer,
-    onSecondaryContainer = DarkOnSecondaryContainer,
-    tertiary = DarkTertiary,
-    tertiaryContainer = DarkTertiaryContainer,
-    background = DarkBackground,
-    onBackground = DarkInk,
-    surface = DarkSurface,
-    onSurface = DarkInk,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkInkMuted,
-    outline = DarkOutline,
-    outlineVariant = DarkBorder,
-    surfaceTint = DarkPrimary,
-    surfaceContainerLowest = Color(0xFF0C0E13),
-    surfaceContainerLow = Color(0xFF191C22),
-    surfaceContainer = Color(0xFF1D2026),
-    surfaceContainerHigh = Color(0xFF282A30),
-    surfaceContainerHighest = Color(0xFF33353B)
-)
+fun ThemePaletteTokens.toColorScheme(isDark: Boolean): ColorScheme = if (isDark) {
+    darkColorScheme(
+        primary = Color(primary),
+        onPrimary = Color(onPrimary),
+        primaryContainer = Color(primaryContainer),
+        onPrimaryContainer = Color(onPrimaryContainer),
+        secondary = Color(secondary),
+        onSecondary = Color(onSecondary),
+        secondaryContainer = Color(secondaryContainer),
+        onSecondaryContainer = Color(onSecondaryContainer),
+        tertiary = Color(tertiary),
+        tertiaryContainer = Color(tertiaryContainer),
+        background = Color(background),
+        onBackground = Color(onBackground),
+        surface = Color(surface),
+        onSurface = Color(onBackground),
+        surfaceVariant = Color(surfaceVariant),
+        onSurfaceVariant = Color(onSurfaceVariant),
+        outline = Color(outline),
+        outlineVariant = Color(cardBorder),
+        surfaceTint = Color(primary),
+        surfaceContainerLowest = Color(surfaceContainerLowest),
+        surfaceContainerLow = Color(surfaceContainerLow),
+        surfaceContainer = Color(surfaceContainer),
+        surfaceContainerHigh = Color(surfaceContainerHigh),
+        surfaceContainerHighest = Color(surfaceContainerHighest)
+    )
+} else {
+    lightColorScheme(
+        primary = Color(primary),
+        onPrimary = Color(onPrimary),
+        primaryContainer = Color(primaryContainer),
+        onPrimaryContainer = Color(onPrimaryContainer),
+        secondary = Color(secondary),
+        onSecondary = Color(onSecondary),
+        secondaryContainer = Color(secondaryContainer),
+        onSecondaryContainer = Color(onSecondaryContainer),
+        tertiary = Color(tertiary),
+        tertiaryContainer = Color(tertiaryContainer),
+        background = Color(background),
+        onBackground = Color(onBackground),
+        surface = Color(surface),
+        onSurface = Color(onBackground),
+        surfaceVariant = Color(surfaceVariant),
+        onSurfaceVariant = Color(onSurfaceVariant),
+        outline = Color(outline),
+        outlineVariant = Color(cardBorder),
+        surfaceTint = Color(primary),
+        surfaceContainerLowest = Color(surfaceContainerLowest),
+        surfaceContainerLow = Color(surfaceContainerLow),
+        surfaceContainer = Color(surfaceContainer),
+        surfaceContainerHigh = Color(surfaceContainerHigh),
+        surfaceContainerHighest = Color(surfaceContainerHighest)
+    )
+}
 
-private val LightColorScheme = lightColorScheme(
-    primary = LightPrimary,
-    onPrimary = Color.White,
-    primaryContainer = LightPrimaryContainer,
-    onPrimaryContainer = LightOnPrimaryContainer,
-    secondary = LightSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = LightSecondaryContainer,
-    onSecondaryContainer = LightOnSecondaryContainer,
-    tertiary = LightTertiary,
-    tertiaryContainer = LightTertiaryContainer,
-    background = LightBackground,
-    onBackground = LightInk,
-    surface = LightSurface,
-    onSurface = LightInk,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightInkMuted,
-    outline = LightOutline,
-    outlineVariant = LightBorder,
-    surfaceTint = LightPrimary,
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF3F3FA),
-    surfaceContainer = Color(0xFFEDEDF4),
-    surfaceContainerHigh = Color(0xFFE7E8EE),
-    surfaceContainerHighest = Color(0xFFE2E2E9)
+fun ThemePaletteTokens.toExtendedColors(): RadixExtendedColors = RadixExtendedColors(
+    cardBorder = Color(cardBorder),
+    morphHighlight = Color(tertiary),
+    morphHighlightContainer = Color(tertiaryContainer),
+    lockedAccent = Color(primary),
+    morphGrey = Color(morphGrey),
+    activeMorphGrey = Color(activeMorphGrey),
+    lockedDigit = Color(lockedDigit)
 )
 
 @Composable
 fun RadixTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    themePreset: AppThemePreset = AppThemePreset.DEFAULT,
+    customThemeConfig: CustomThemeConfig = CustomThemeConfig(),
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val useDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = when {
-        useDynamic -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val darkTheme = when (themeMode) {
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
+    val useDynamic = dynamicColor &&
+        themePreset == AppThemePreset.DEFAULT &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    val resolvedTokens = themePreset.resolvePalette(
+        isDark = darkTheme,
+        customConfig = customThemeConfig
+    )
+
+    val colorScheme = if (useDynamic) {
+        val context = LocalContext.current
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        resolvedTokens.toColorScheme(isDark = darkTheme)
     }
 
-    val extendedColors = when {
-        useDynamic && darkTheme -> RadixExtendedColors(
+    val extendedColors = if (useDynamic) {
+        RadixExtendedColors(
             cardBorder = colorScheme.outlineVariant,
             morphHighlight = colorScheme.tertiary,
             morphHighlightContainer = colorScheme.tertiaryContainer,
             lockedAccent = colorScheme.primary,
-            morphGrey = Color(0xFF6E7177),
-            activeMorphGrey = Color(0xFFB8BCC2),
-            lockedDigit = Color.White
+            morphGrey = if (darkTheme) Color(0xFF6E7177) else Color(0xFFA8ACB3),
+            activeMorphGrey = if (darkTheme) Color(0xFFB8BCC2) else Color(0xFF5C6068),
+            lockedDigit = if (darkTheme) Color.White else colorScheme.onBackground
         )
-        useDynamic -> RadixExtendedColors(
-            cardBorder = colorScheme.outlineVariant,
-            morphHighlight = colorScheme.tertiary,
-            morphHighlightContainer = colorScheme.tertiaryContainer,
-            lockedAccent = colorScheme.primary,
-            morphGrey = Color(0xFFA8ACB3),
-            activeMorphGrey = Color(0xFF5C6068),
-            lockedDigit = colorScheme.onBackground
-        )
-        darkTheme -> RadixExtendedColors(
-            cardBorder = DarkBorder,
-            morphHighlight = DarkTertiary,
-            morphHighlightContainer = DarkTertiaryContainer,
-            lockedAccent = DarkPrimary,
-            morphGrey = Color(0xFF6E7177),
-            activeMorphGrey = Color(0xFFB8BCC2),
-            lockedDigit = Color.White
-        )
-        else -> RadixExtendedColors(
-            cardBorder = LightBorder,
-            morphHighlight = LightTertiary,
-            morphHighlightContainer = LightTertiaryContainer,
-            lockedAccent = LightPrimary,
-            morphGrey = Color(0xFFA8ACB3),
-            activeMorphGrey = Color(0xFF5C6068),
-            lockedDigit = LightInk
-        )
+    } else {
+        resolvedTokens.toExtendedColors()
     }
 
     CompositionLocalProvider(LocalRadixColors provides extendedColors) {

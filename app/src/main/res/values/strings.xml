@@ -69,6 +69,7 @@
     <string name="calc_fraction_label">Fraction: %1$s</string>
     <string name="calc_mixed_label">Mixed: %1$s</string>
     <string name="calc_decimal_point">Radix point</string>
+    <string name="calc_sqrt">Square root</string>
     <string name="calc_equals">Equals</string>
     <string name="calc_parens">Parentheses</string>
     <string name="calc_history_title">History</string>
@@ -76,4 +77,14 @@
     <string name="calc_clear_history">Clear history</string>
     <string name="calc_show_history">History (%1$d)</string>
     <string name="calc_hide_history">Hide history</string>
+    <string name="theme_brightness_title">Display Mode</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_system">System</string>
+    <string name="color_themes_title">Color Themes</string>
+    <string name="custom_theme_title">Custom Palette</string>
+    <string name="custom_theme_reset">Reset</string>
+    <string name="custom_primary_label">Primary Color</string>
+    <string name="custom_accent_label">Accent Color</string>
+    <string name="custom_background_label">Background Tone</string>
 </resources>

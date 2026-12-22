@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.domain.AppThemePreset
 import com.example.domain.BaseConverter
+import com.example.domain.CustomThemeConfig
 import com.example.domain.DelayPreset
 import com.example.domain.DigitMorphEngine
 import com.example.domain.MorphFrame
 import com.example.domain.MorphSpeedConfig
 import com.example.domain.SpeedPreset
+import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +29,9 @@ interface RadixPreferences {
     fun getEridianMode(default: Boolean = false): Boolean
     fun getUseDynamicColor(default: Boolean = true): Boolean
     fun getQwertyBase36(default: Boolean = false): Boolean
+    fun getThemeMode(default: AppThemeMode = AppThemeMode.SYSTEM): AppThemeMode = default
+    fun getThemePreset(default: AppThemePreset = AppThemePreset.DEFAULT): AppThemePreset = default
+    fun getCustomThemeConfig(default: CustomThemeConfig = CustomThemeConfig()): CustomThemeConfig = default
     fun save(
         sourceBase: Int,
         targetBase: Int,
@@ -33,7 +39,10 @@ interface RadixPreferences {
         delayAfterInputMs: Long,
         isEridianMode: Boolean,
         useDynamicColor: Boolean,
-        isQwertyBase36: Boolean
+        isQwertyBase36: Boolean,
+        themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+        themePreset: AppThemePreset = AppThemePreset.DEFAULT,
+        customThemeConfig: CustomThemeConfig = CustomThemeConfig()
     )
 }
 
@@ -62,6 +71,21 @@ class SharedPrefsRadixPreferences(context: Context) : RadixPreferences {
     override fun getQwertyBase36(default: Boolean): Boolean =
         prefs.getBoolean(KEY_QWERTY_BASE36, default)
 
+    override fun getThemeMode(default: AppThemeMode): AppThemeMode {
+        val raw = prefs.getString(KEY_THEME_MODE, default.name)
+        return AppThemeMode.entries.firstOrNull { it.name == raw } ?: default
+    }
+
+    override fun getThemePreset(default: AppThemePreset): AppThemePreset =
+        AppThemePreset.fromId(prefs.getString(KEY_THEME_PRESET, default.id))
+
+    override fun getCustomThemeConfig(default: CustomThemeConfig): CustomThemeConfig =
+        CustomThemeConfig(
+            primaryArgb = prefs.getLong(KEY_CUSTOM_PRIMARY, default.primaryArgb),
+            accentArgb = prefs.getLong(KEY_CUSTOM_ACCENT, default.accentArgb),
+            backgroundArgb = prefs.getLong(KEY_CUSTOM_BG, default.backgroundArgb)
+        )
+
     override fun save(
         sourceBase: Int,
         targetBase: Int,
@@ -69,7 +93,10 @@ class SharedPrefsRadixPreferences(context: Context) : RadixPreferences {
         delayAfterInputMs: Long,
         isEridianMode: Boolean,
         useDynamicColor: Boolean,
-        isQwertyBase36: Boolean
+        isQwertyBase36: Boolean,
+        themeMode: AppThemeMode,
+        themePreset: AppThemePreset,
+        customThemeConfig: CustomThemeConfig
     ) {
         prefs.edit()
             .putInt(KEY_SOURCE_BASE, sourceBase)
@@ -82,6 +109,11 @@ class SharedPrefsRadixPreferences(context: Context) : RadixPreferences {
             .putBoolean(KEY_ERIDIAN_MODE, isEridianMode)
             .putBoolean(KEY_USE_DYNAMIC_COLOR, useDynamicColor)
             .putBoolean(KEY_QWERTY_BASE36, isQwertyBase36)
+            .putString(KEY_THEME_MODE, themeMode.name)
+            .putString(KEY_THEME_PRESET, themePreset.id)
+            .putLong(KEY_CUSTOM_PRIMARY, customThemeConfig.primaryArgb)
+            .putLong(KEY_CUSTOM_ACCENT, customThemeConfig.accentArgb)
+            .putLong(KEY_CUSTOM_BG, customThemeConfig.backgroundArgb)
             .apply()
     }
 
@@ -93,6 +125,11 @@ class SharedPrefsRadixPreferences(context: Context) : RadixPreferences {
         const val KEY_ERIDIAN_MODE = "eridian_mode"
         const val KEY_USE_DYNAMIC_COLOR = "use_dynamic_color"
         const val KEY_QWERTY_BASE36 = "qwerty_base36"
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_THEME_PRESET = "theme_preset"
+        const val KEY_CUSTOM_PRIMARY = "custom_primary"
+        const val KEY_CUSTOM_ACCENT = "custom_accent"
+        const val KEY_CUSTOM_BG = "custom_background"
     }
 }
 
@@ -103,7 +140,10 @@ class InMemoryRadixPreferences(
     private var delayAfterInputMs: Long = MorphSpeedConfig.DEFAULT_DELAY_MS,
     private var eridianMode: Boolean = false,
     private var useDynamicColor: Boolean = true,
-    private var qwertyBase36: Boolean = false
+    private var qwertyBase36: Boolean = false,
+    private var themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    private var themePreset: AppThemePreset = AppThemePreset.DEFAULT,
+    private var customThemeConfig: CustomThemeConfig = CustomThemeConfig()
 ) : RadixPreferences {
     override fun getSourceBase(default: Int): Int = source
     override fun getTargetBase(default: Int): Int = target
@@ -112,6 +152,9 @@ class InMemoryRadixPreferences(
     override fun getEridianMode(default: Boolean): Boolean = eridianMode
     override fun getUseDynamicColor(default: Boolean): Boolean = useDynamicColor
     override fun getQwertyBase36(default: Boolean): Boolean = qwertyBase36
+    override fun getThemeMode(default: AppThemeMode): AppThemeMode = themeMode
+    override fun getThemePreset(default: AppThemePreset): AppThemePreset = themePreset
+    override fun getCustomThemeConfig(default: CustomThemeConfig): CustomThemeConfig = customThemeConfig
     override fun save(
         sourceBase: Int,
         targetBase: Int,
@@ -119,7 +162,10 @@ class InMemoryRadixPreferences(
         delayAfterInputMs: Long,
         isEridianMode: Boolean,
         useDynamicColor: Boolean,
-        isQwertyBase36: Boolean
+        isQwertyBase36: Boolean,
+        themeMode: AppThemeMode,
+        themePreset: AppThemePreset,
+        customThemeConfig: CustomThemeConfig
     ) {
         this.source = sourceBase
         this.target = targetBase
@@ -131,6 +177,9 @@ class InMemoryRadixPreferences(
         this.eridianMode = isEridianMode
         this.useDynamicColor = useDynamicColor
         this.qwertyBase36 = isQwertyBase36
+        this.themeMode = themeMode
+        this.themePreset = themePreset
+        this.customThemeConfig = customThemeConfig
     }
 }
 
@@ -163,6 +212,9 @@ data class RadixUiState(
     val isEridianMode: Boolean = false,
     val isSourceEridianInput: Boolean = false,
     val useDynamicColor: Boolean = true,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val themePreset: AppThemePreset = AppThemePreset.DEFAULT,
+    val customThemeConfig: CustomThemeConfig = CustomThemeConfig(),
     val isQwertyBase36: Boolean = false,
     val speedConfig: MorphSpeedConfig = MorphSpeedConfig(),
     val showSettings: Boolean = false,
@@ -195,6 +247,9 @@ class RadixViewModel(
             targetBase = prefs.getTargetBase(6),
             isEridianMode = prefs.getEridianMode(false),
             useDynamicColor = prefs.getUseDynamicColor(true),
+            themeMode = prefs.getThemeMode(AppThemeMode.SYSTEM),
+            themePreset = prefs.getThemePreset(AppThemePreset.DEFAULT),
+            customThemeConfig = prefs.getCustomThemeConfig(CustomThemeConfig()),
             isQwertyBase36 = prefs.getQwertyBase36(false),
             speedConfig = MorphSpeedConfig(
                 cyclingProgress = prefs.getSpeedProgress(SpeedPreset.FAST.progress),
@@ -346,8 +401,46 @@ class RadixViewModel(
     fun onToggleDynamicColor() {
         val current = _uiState.value
         val next = !current.useDynamicColor
-        savePrefs(current.copy(useDynamicColor = next))
-        _uiState.update { it.copy(useDynamicColor = next) }
+        val nextPreset = if (next) AppThemePreset.DEFAULT else current.themePreset
+        val updated = current.copy(useDynamicColor = next, themePreset = nextPreset)
+        savePrefs(updated)
+        _uiState.update { it.copy(useDynamicColor = next, themePreset = nextPreset) }
+    }
+
+    fun onSelectThemeMode(mode: AppThemeMode) {
+        val current = _uiState.value
+        val updated = current.copy(themeMode = mode)
+        savePrefs(updated)
+        _uiState.update { it.copy(themeMode = mode) }
+    }
+
+    fun onSelectThemePreset(preset: AppThemePreset) {
+        val current = _uiState.value
+        val nextDynamic = if (preset == AppThemePreset.DEFAULT) false else false
+        val updated = current.copy(themePreset = preset, useDynamicColor = nextDynamic)
+        savePrefs(updated)
+        _uiState.update { it.copy(themePreset = preset, useDynamicColor = nextDynamic) }
+    }
+
+    fun onUpdateCustomTheme(config: CustomThemeConfig) {
+        val current = _uiState.value
+        val updated = current.copy(
+            themePreset = AppThemePreset.CUSTOM,
+            useDynamicColor = false,
+            customThemeConfig = config
+        )
+        savePrefs(updated)
+        _uiState.update {
+            it.copy(
+                themePreset = AppThemePreset.CUSTOM,
+                useDynamicColor = false,
+                customThemeConfig = config
+            )
+        }
+    }
+
+    fun onResetCustomTheme() {
+        onUpdateCustomTheme(CustomThemeConfig())
     }
 
     fun onSetQwertyBase36(enabled: Boolean) {
@@ -545,7 +638,10 @@ class RadixViewModel(
             delayAfterInputMs = state.speedConfig.initialDelayMs,
             isEridianMode = state.isEridianMode,
             useDynamicColor = state.useDynamicColor,
-            isQwertyBase36 = state.isQwertyBase36
+            isQwertyBase36 = state.isQwertyBase36,
+            themeMode = state.themeMode,
+            themePreset = state.themePreset,
+            customThemeConfig = state.customThemeConfig
         )
     }
 

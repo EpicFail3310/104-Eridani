@@ -1,0 +1,507 @@
+package com.example.desktop.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.desktop.DesktopThemeMode
+import com.example.desktop.theme.JetBrainsMonoFontFamily
+import com.example.desktop.theme.LocalRadixColors
+import com.example.desktop.theme.OxaniumFontFamily
+import com.example.domain.AppThemePreset
+import com.example.domain.CustomThemeConfig
+import com.example.domain.ThemeColorMath
+
+@Composable
+fun ThemePresetGallery(
+    selectedPreset: AppThemePreset,
+    themeMode: DesktopThemeMode,
+    customConfig: CustomThemeConfig,
+    onSelectPreset: (AppThemePreset) -> Unit,
+    onUpdateCustomConfig: (CustomThemeConfig) -> Unit,
+    onResetCustomConfig: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = when (themeMode) {
+        DesktopThemeMode.SYSTEM -> isSystemInDarkTheme()
+        DesktopThemeMode.LIGHT -> false
+        DesktopThemeMode.DARK -> true
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Color Themes",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Sci-fi inspired palettes or build your own",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        val rows = AppThemePreset.entries.chunked(3)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            rows.forEach { chunk ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    chunk.forEach { preset ->
+                        ThemePresetCard(
+                            preset = preset,
+                            isDark = isDark,
+                            customConfig = customConfig,
+                            selected = selectedPreset == preset,
+                            onClick = { onSelectPreset(preset) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(3 - chunk.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = selectedPreset == AppThemePreset.CUSTOM) {
+            CustomThemeEditorCard(
+                config = customConfig,
+                isDark = isDark,
+                onUpdateConfig = onUpdateCustomConfig,
+                onReset = onResetCustomConfig
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemePresetCard(
+    preset: AppThemePreset,
+    isDark: Boolean,
+    customConfig: CustomThemeConfig,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tokens = preset.resolvePalette(isDark = isDark, customConfig = customConfig)
+    val bgColor = Color(tokens.background)
+    val surfaceColor = Color(tokens.surfaceContainerHigh)
+    val primaryColor = Color(tokens.primary)
+    val accentColor = Color(tokens.tertiary)
+    val inkColor = Color(tokens.onBackground)
+    val mutedColor = Color(tokens.onSurfaceVariant)
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else Color(tokens.cardBorder)
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = bgColor,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(primaryColor)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(surfaceColor)
+                            .border(1.dp, inkColor.copy(alpha = 0.25f), CircleShape)
+                    )
+                }
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(primaryColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Selected",
+                            modifier = Modifier.size(13.dp),
+                            tint = Color(tokens.onPrimary)
+                        )
+                    }
+                } else if (preset == AppThemePreset.CUSTOM) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = primaryColor
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = preset.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = inkColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = preset.inspiration,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = mutedColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CustomThemeEditorCard(
+    config: CustomThemeConfig,
+    isDark: Boolean,
+    onUpdateConfig: (CustomThemeConfig) -> Unit,
+    onReset: () -> Unit
+) {
+    val extendedColors = LocalRadixColors.current
+    val preview = ThemeColorMath.buildCustomPalette(config, isDark)
+    val primaryHsl = remember(config.primaryArgb) { ThemeColorMath.rgbToHsl(config.primaryArgb) }
+    val accentHsl = remember(config.accentArgb) { ThemeColorMath.rgbToHsl(config.accentArgb) }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, extendedColors.cardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Custom Theme Studio",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                TextButton(onClick = onReset) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Reset",
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+            }
+
+            // Live mini preview card
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(preview.background),
+                border = BorderStroke(1.dp, Color(preview.cardBorder)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Base 6 • Preview",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(preview.onSurfaceVariant)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "104",
+                                fontFamily = OxaniumFontFamily,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(preview.primary)
+                            )
+                            Text(
+                                text = "40",
+                                fontFamily = OxaniumFontFamily,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(preview.tertiary)
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(preview.primary)
+                    ) {
+                        Text(
+                            text = "=",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(preview.onPrimary),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            ColorHueEditor(
+                label = "Primary color",
+                colorArgb = config.primaryArgb,
+                hue = primaryHsl[0],
+                saturation = primaryHsl[1].coerceAtLeast(0.75f),
+                lightness = primaryHsl[2].coerceIn(0.50f, 0.72f),
+                onColorChange = { next -> onUpdateConfig(config.copy(primaryArgb = next)) }
+            )
+
+            ColorHueEditor(
+                label = "Accent color",
+                colorArgb = config.accentArgb,
+                hue = accentHsl[0],
+                saturation = accentHsl[1].coerceAtLeast(0.75f),
+                lightness = accentHsl[2].coerceIn(0.52f, 0.74f),
+                onColorChange = { next -> onUpdateConfig(config.copy(accentArgb = next)) }
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Background tone",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CustomThemeConfig.BACKGROUND_PRESETS.forEach { (label, bgArgb) ->
+                        val selected = (config.backgroundArgb and 0xFFFFFFL) == (bgArgb and 0xFFFFFFL)
+                        Surface(
+                            onClick = { onUpdateConfig(config.copy(backgroundArgb = bgArgb)) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(bgArgb),
+                            border = BorderStroke(
+                                if (selected) 2.dp else 1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.25f)
+                            )
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColorHueEditor(
+    label: String,
+    colorArgb: Long,
+    hue: Float,
+    saturation: Float,
+    lightness: Float,
+    onColorChange: (Long) -> Unit
+) {
+    var hexText by remember(colorArgb) { mutableStateOf(ThemeColorMath.argbToHex(colorArgb)) }
+    val rainbow = remember {
+        Brush.horizontalGradient(
+            listOf(
+                Color(0xFFFF5E5E),
+                Color(0xFFFFB84D),
+                Color(0xFFE6FF5E),
+                Color(0xFF5EFF9C),
+                Color(0xFF56D0FF),
+                Color(0xFF7FA6FF),
+                Color(0xFFC47AFF),
+                Color(0xFFFF5EB5),
+                Color(0xFFFF5E5E)
+            )
+        )
+    }
+
+    LaunchedEffect(colorArgb) {
+        hexText = ThemeColorMath.argbToHex(colorArgb)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(colorArgb))
+                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), CircleShape)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            OutlinedTextField(
+                value = hexText,
+                onValueChange = { raw ->
+                    val cleaned = raw.take(7)
+                    hexText = cleaned
+                    ThemeColorMath.parseHexColor(cleaned)?.let { parsed ->
+                        onColorChange(parsed)
+                    }
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                modifier = Modifier.size(width = 112.dp, height = 52.dp)
+            )
+        }
+
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(rainbow)
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f), RoundedCornerShape(5.dp))
+            )
+
+            Slider(
+                value = hue,
+                onValueChange = { newHue ->
+                    onColorChange(ThemeColorMath.hslToArgb(newHue, saturation, lightness))
+                },
+                valueRange = 0f..360f,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color(colorArgb),
+                    activeTrackColor = Color.Transparent,
+                    inactiveTrackColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CustomThemeConfig.QUICK_SWATCHES.forEach { swatch ->
+                val selected = (colorArgb and 0xFFFFFFL) == (swatch and 0xFFFFFFL)
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(swatch))
+                        .border(
+                            if (selected) 2.5.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.2f),
+                            CircleShape
+                        )
+                        .clickable { onColorChange(swatch) }
+                )
+            }
+        }
+    }
+}

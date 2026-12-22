@@ -24,6 +24,7 @@ import com.example.domain.CalcOperator
 @Composable
 fun CalculatorOperatorBar(
     onOperatorTap: (CalcOperator) -> Unit,
+    onSqrtTap: () -> Unit,
     onDecimalPointTap: () -> Unit,
     onParenthesisTap: () -> Unit,
     onEqualsTap: () -> Unit,
@@ -51,6 +52,13 @@ fun CalculatorOperatorBar(
                         .height(48.dp)
                 )
             }
+            OperatorKey(
+                label = "√",
+                onClick = onSqrtTap,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

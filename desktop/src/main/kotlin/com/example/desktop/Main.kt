@@ -2,11 +2,14 @@ package com.example.desktop
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -27,12 +30,14 @@ fun main() = application {
             BitmapPainter(ImageIO.read(stream).toComposeImageBitmap())
         }
     }
+    var windowKeyHandler by remember { mutableStateOf<(KeyEvent) -> Boolean>({ false }) }
 
     Window(
         onCloseRequest = ::exitApplication,
         state = windowState,
         title = "104 Eridani",
-        icon = appIcon
+        icon = appIcon,
+        onPreviewKeyEvent = { event -> windowKeyHandler(event) }
     ) {
         window.minimumSize = Dimension(480, 620)
         val scope = rememberCoroutineScope()
@@ -40,10 +45,15 @@ fun main() = application {
         val calculatorController = remember { DesktopCalculatorController() }
         val uiState by controller.uiState.collectAsState()
 
-        DesktopRadixTheme(themeMode = uiState.themeMode) {
+        DesktopRadixTheme(
+            themeMode = uiState.themeMode,
+            themePreset = uiState.themePreset,
+            customThemeConfig = uiState.customThemeConfig
+        ) {
             DesktopRadixScreen(
                 controller = controller,
-                calculatorController = calculatorController
+                calculatorController = calculatorController,
+                onRegisterKeyHandler = { handler -> windowKeyHandler = handler }
             )
         }
     }

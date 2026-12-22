@@ -1,8 +1,10 @@
 package com.example.desktop
 
+import com.example.domain.AppThemePreset
 import com.example.domain.BaseConverter
 import com.example.domain.CalcEvalResult
 import com.example.domain.CalcOperator
+import com.example.domain.CustomThemeConfig
 import com.example.domain.DivisionDisplayMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -102,5 +104,47 @@ class DesktopControllerTest {
         calc.onPaste("1/3")
         calc.onSelectDivisionMode(DivisionDisplayMode.RADIX)
         assertEquals("0.2", calc.uiState.value.copyableResultText)
+    }
+
+    @Test
+    fun `calculator computes exact and irrational square roots`() {
+        val calc = DesktopCalculatorController()
+        calc.onSqrtTap()
+        calc.onDigitTap('9')
+        val exact = calc.uiState.value.evalResult as CalcEvalResult.Success
+        assertEquals("3", exact.formattedQuotient)
+        assertEquals("3", calc.uiState.value.copyableResultText)
+
+        calc.onClear()
+        calc.onSqrtTap()
+        calc.onDigitTap('2')
+        val approx = calc.uiState.value.evalResult as CalcEvalResult.Success
+        assertTrue(approx.isIrrational)
+        assertTrue(calc.uiState.value.copyableResultText.startsWith("1.41421356"))
+        calc.onEquals()
+        assertTrue(calc.uiState.value.history.first().result.startsWith("≈ 1.41421356"))
+    }
+
+    @Test
+    fun `theme presets and custom palette persist and reset`() = runTest {
+        val prefs = InMemoryRadixPreferences()
+        val controller = DesktopRadixController(scope = backgroundScope, prefs = prefs)
+
+        controller.onSelectThemePreset(AppThemePreset.OUTER_WILDS)
+        assertEquals(AppThemePreset.OUTER_WILDS, controller.uiState.value.themePreset)
+        assertEquals(AppThemePreset.OUTER_WILDS, prefs.getThemePreset())
+
+        val custom = CustomThemeConfig(
+            primaryArgb = 0xFF6DD9A8L,
+            accentArgb = 0xFFFF6BA8L,
+            backgroundArgb = 0xFF0E1714L
+        )
+        controller.onUpdateCustomTheme(custom)
+        assertEquals(AppThemePreset.CUSTOM, controller.uiState.value.themePreset)
+        assertEquals(custom, prefs.getCustomThemeConfig())
+
+        controller.onResetCustomTheme()
+        assertEquals(CustomThemeConfig(), controller.uiState.value.customThemeConfig)
+        assertEquals(CustomThemeConfig(), prefs.getCustomThemeConfig())
     }
 }

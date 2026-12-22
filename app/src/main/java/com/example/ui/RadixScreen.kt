@@ -163,6 +163,10 @@ fun RadixScreen(
                                             calculatorViewModel.onOperatorTap(op)
                                             true
                                         }
+                                        ch == '√' || ((ch == 'r' || ch == 'R') && calcState.base < 28) -> {
+                                            calculatorViewModel.onSqrtTap()
+                                            true
+                                        }
                                         ch == '=' -> {
                                             calculatorViewModel.onEquals()
                                             true
@@ -258,6 +262,7 @@ fun RadixScreen(
                         onDigitTap = calculatorViewModel::onDigitTap,
                         onDecimalPointTap = calculatorViewModel::onDecimalPointTap,
                         onOperatorTap = calculatorViewModel::onOperatorTap,
+                        onSqrtTap = calculatorViewModel::onSqrtTap,
                         onParenthesisTap = calculatorViewModel::onParenthesisTap,
                         onEqualsTap = calculatorViewModel::onEquals,
                         onBackspace = calculatorViewModel::onBackspace,
@@ -278,7 +283,6 @@ fun RadixScreen(
                             }
                         },
                         onSelectDivisionMode = calculatorViewModel::onSelectDivisionMode,
-                        onToggleEridianMode = calculatorViewModel::onToggleEridianMode,
                         onSetEridianMode = calculatorViewModel::onSetEridianMode,
                         onSetQwertyBase36 = viewModel::onSetQwertyBase36,
                         onToggleHistory = calculatorViewModel::onToggleHistory,
@@ -426,10 +430,17 @@ fun RadixScreen(
             SettingsScreen(
                 selectedTab = uiState.selectedSettingsTab,
                 useDynamicColor = uiState.useDynamicColor,
+                themeMode = uiState.themeMode,
+                themePreset = uiState.themePreset,
+                customThemeConfig = uiState.customThemeConfig,
                 speedConfig = uiState.speedConfig,
                 canReplay = uiState.inputText.isNotEmpty(),
                 onSelectTab = viewModel::onSelectSettingsTab,
                 onToggleDynamicColor = viewModel::onToggleDynamicColor,
+                onSelectThemeMode = viewModel::onSelectThemeMode,
+                onSelectThemePreset = viewModel::onSelectThemePreset,
+                onUpdateCustomTheme = viewModel::onUpdateCustomTheme,
+                onResetCustomTheme = viewModel::onResetCustomTheme,
                 onSelectSpeedPreset = viewModel::onSelectSpeedPreset,
                 onSpeedProgressChange = viewModel::onSpeedProgressChange,
                 onSelectDelayPreset = viewModel::onSelectDelayPreset,

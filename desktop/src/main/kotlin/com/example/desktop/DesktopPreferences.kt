@@ -1,6 +1,8 @@
 package com.example.desktop
 
+import com.example.domain.AppThemePreset
 import com.example.domain.BaseConverter
+import com.example.domain.CustomThemeConfig
 import com.example.domain.MorphSpeedConfig
 import com.example.domain.SpeedPreset
 import java.util.prefs.Preferences
@@ -18,6 +20,8 @@ interface RadixPreferences {
     fun getDelayAfterInputMs(default: Long = MorphSpeedConfig.DEFAULT_DELAY_MS): Long
     fun getEridianMode(default: Boolean = false): Boolean
     fun getThemeMode(default: DesktopThemeMode = DesktopThemeMode.DARK): DesktopThemeMode
+    fun getThemePreset(default: AppThemePreset = AppThemePreset.DEFAULT): AppThemePreset = default
+    fun getCustomThemeConfig(default: CustomThemeConfig = CustomThemeConfig()): CustomThemeConfig = default
     fun getQwertyBase36(default: Boolean = true): Boolean
     fun save(
         sourceBase: Int,
@@ -26,7 +30,9 @@ interface RadixPreferences {
         delayAfterInputMs: Long,
         isEridianMode: Boolean,
         themeMode: DesktopThemeMode,
-        isQwertyBase36: Boolean
+        isQwertyBase36: Boolean,
+        themePreset: AppThemePreset = getThemePreset(),
+        customThemeConfig: CustomThemeConfig = getCustomThemeConfig()
     )
 }
 
@@ -54,6 +60,18 @@ class JavaRadixPreferences : RadixPreferences {
         return DesktopThemeMode.entries.firstOrNull { it.name == raw } ?: default
     }
 
+    override fun getThemePreset(default: AppThemePreset): AppThemePreset {
+        val raw = prefs.get(KEY_THEME_PRESET, default.id)
+        return AppThemePreset.fromId(raw)
+    }
+
+    override fun getCustomThemeConfig(default: CustomThemeConfig): CustomThemeConfig =
+        CustomThemeConfig(
+            primaryArgb = prefs.getLong(KEY_CUSTOM_PRIMARY, default.primaryArgb),
+            accentArgb = prefs.getLong(KEY_CUSTOM_ACCENT, default.accentArgb),
+            backgroundArgb = prefs.getLong(KEY_CUSTOM_BACKGROUND, default.backgroundArgb)
+        )
+
     override fun getQwertyBase36(default: Boolean): Boolean =
         prefs.getBoolean(KEY_QWERTY_BASE36, default)
 
@@ -64,7 +82,9 @@ class JavaRadixPreferences : RadixPreferences {
         delayAfterInputMs: Long,
         isEridianMode: Boolean,
         themeMode: DesktopThemeMode,
-        isQwertyBase36: Boolean
+        isQwertyBase36: Boolean,
+        themePreset: AppThemePreset,
+        customThemeConfig: CustomThemeConfig
     ) {
         prefs.putInt(KEY_SOURCE_BASE, sourceBase)
         prefs.putInt(KEY_TARGET_BASE, targetBase)
@@ -75,6 +95,10 @@ class JavaRadixPreferences : RadixPreferences {
         )
         prefs.putBoolean(KEY_ERIDIAN_MODE, isEridianMode)
         prefs.put(KEY_THEME_MODE, themeMode.name)
+        prefs.put(KEY_THEME_PRESET, themePreset.id)
+        prefs.putLong(KEY_CUSTOM_PRIMARY, customThemeConfig.primaryArgb)
+        prefs.putLong(KEY_CUSTOM_ACCENT, customThemeConfig.accentArgb)
+        prefs.putLong(KEY_CUSTOM_BACKGROUND, customThemeConfig.backgroundArgb)
         prefs.putBoolean(KEY_QWERTY_BASE36, isQwertyBase36)
         runCatching { prefs.flush() }
     }
@@ -86,6 +110,10 @@ class JavaRadixPreferences : RadixPreferences {
         const val KEY_DELAY_AFTER_INPUT_MS = "delay_after_input_ms"
         const val KEY_ERIDIAN_MODE = "eridian_mode"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_THEME_PRESET = "theme_preset"
+        const val KEY_CUSTOM_PRIMARY = "custom_primary"
+        const val KEY_CUSTOM_ACCENT = "custom_accent"
+        const val KEY_CUSTOM_BACKGROUND = "custom_background"
         const val KEY_QWERTY_BASE36 = "qwerty_base36"
     }
 }
@@ -97,7 +125,9 @@ class InMemoryRadixPreferences(
     private var delayAfterInputMs: Long = MorphSpeedConfig.DEFAULT_DELAY_MS,
     private var eridianMode: Boolean = false,
     private var themeMode: DesktopThemeMode = DesktopThemeMode.DARK,
-    private var qwertyBase36: Boolean = true
+    private var qwertyBase36: Boolean = true,
+    private var themePreset: AppThemePreset = AppThemePreset.DEFAULT,
+    private var customThemeConfig: CustomThemeConfig = CustomThemeConfig()
 ) : RadixPreferences {
     override fun getSourceBase(default: Int): Int = source
     override fun getTargetBase(default: Int): Int = target
@@ -105,6 +135,8 @@ class InMemoryRadixPreferences(
     override fun getDelayAfterInputMs(default: Long): Long = delayAfterInputMs
     override fun getEridianMode(default: Boolean): Boolean = eridianMode
     override fun getThemeMode(default: DesktopThemeMode): DesktopThemeMode = themeMode
+    override fun getThemePreset(default: AppThemePreset): AppThemePreset = themePreset
+    override fun getCustomThemeConfig(default: CustomThemeConfig): CustomThemeConfig = customThemeConfig
     override fun getQwertyBase36(default: Boolean): Boolean = qwertyBase36
     override fun save(
         sourceBase: Int,
@@ -113,7 +145,9 @@ class InMemoryRadixPreferences(
         delayAfterInputMs: Long,
         isEridianMode: Boolean,
         themeMode: DesktopThemeMode,
-        isQwertyBase36: Boolean
+        isQwertyBase36: Boolean,
+        themePreset: AppThemePreset,
+        customThemeConfig: CustomThemeConfig
     ) {
         this.source = sourceBase
         this.target = targetBase
@@ -124,6 +158,8 @@ class InMemoryRadixPreferences(
         )
         this.eridianMode = isEridianMode
         this.themeMode = themeMode
+        this.themePreset = themePreset
+        this.customThemeConfig = customThemeConfig
         this.qwertyBase36 = isQwertyBase36
     }
 }

@@ -7,7 +7,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,27 +51,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -101,6 +100,7 @@ import kotlinx.coroutines.launch
 fun DesktopRadixScreen(
     controller: DesktopRadixController,
     calculatorController: DesktopCalculatorController = remember { DesktopCalculatorController() },
+    onRegisterKeyHandler: ((KeyEvent) -> Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by controller.uiState.collectAsState()
@@ -108,11 +108,6 @@ fun DesktopRadixScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
 
     LaunchedEffect(uiState.statusNotice) {
         val notice = uiState.statusNotice
@@ -152,183 +147,188 @@ fun DesktopRadixScreen(
     val primaryColor = MaterialTheme.colorScheme.primary
     val accentColor = LocalRadixColors.current.morphHighlight
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .focusRequester(focusRequester)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val cmd = event.isCtrlPressed || event.isMetaPressed
+    val currentKeyHandler by rememberUpdatedState<(KeyEvent) -> Boolean> { event ->
+        if (event.type != KeyEventType.KeyDown) return@rememberUpdatedState false
+        val cmd = event.isCtrlPressed || event.isMetaPressed
 
+        when {
+            event.key == Key.Escape -> {
                 when {
-                    event.key == Key.Escape -> {
-                        when {
-                            uiState.activePicker != null -> {
-                                controller.onDismissBasePicker()
-                                true
-                            }
-                            calcState.showBasePicker -> {
-                                calculatorController.onDismissBasePicker()
-                                true
-                            }
-                            uiState.showSettings -> {
-                                controller.onDismissSettings()
-                                true
-                            }
-                            isCalc -> {
-                                calculatorController.onClear()
-                                true
-                            }
-                            else -> {
-                                controller.onClear()
-                                true
-                            }
-                        }
-                    }
-
-                    cmd && event.key == Key.Comma -> {
-                        if (uiState.showSettings) controller.onDismissSettings()
-                        else controller.onOpenSettings()
+                    uiState.activePicker != null -> {
+                        controller.onDismissBasePicker()
                         true
                     }
-
-                    uiState.showSettings || uiState.activePicker != null || calcState.showBasePicker -> false
-
-                    cmd && event.key == Key.One -> {
-                        controller.onSelectAppTab(AppTab.CONVERTER)
+                    calcState.showBasePicker -> {
+                        calculatorController.onDismissBasePicker()
                         true
                     }
-
-                    cmd && event.key == Key.Two -> {
-                        controller.onSelectAppTab(AppTab.CALCULATOR)
+                    uiState.showSettings -> {
+                        controller.onDismissSettings()
                         true
                     }
-
-                    cmd && event.key == Key.Tab -> {
-                        val next = if (isCalc) AppTab.CONVERTER else AppTab.CALCULATOR
-                        controller.onSelectAppTab(next)
+                    isCalc -> {
+                        calculatorController.onClear()
                         true
                     }
-
-                    cmd && event.key == Key.C -> {
-                        copyOutput()
+                    else -> {
+                        controller.onClear()
                         true
                     }
-
-                    cmd && event.key == Key.V -> {
-                        pasteInput()
-                        true
-                    }
-
-                    cmd && event.key == Key.R -> {
-                        if (!isCalc) {
-                            controller.replayAnimation()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-
-                    cmd && event.key == Key.E -> {
-                        if (isCalc) {
-                            calculatorController.onToggleEridianMode()
-                        } else {
-                            controller.onToggleEridianMode()
-                        }
-                        true
-                    }
-
-                    cmd && event.key == Key.D -> {
-                        if (isCalc) {
-                            calculatorController.onToggleDivisionMode()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-
-                    cmd && event.isShiftPressed && event.key == Key.S -> {
-                        if (!isCalc) {
-                            controller.onSwapBases()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-
-                    event.key == Key.Backspace -> {
-                        if (isCalc) calculatorController.onBackspace() else controller.onBackspace()
-                        true
-                    }
-
-                    event.key == Key.Delete -> {
-                        if (isCalc) calculatorController.onClear() else controller.onClear()
-                        true
-                    }
-
-                    event.key == Key.Enter || event.key == Key.NumPadEnter -> {
-                        if (isCalc) {
-                            calculatorController.onEquals()
-                            true
-                        } else {
-                            false
-                        }
-                    }
-
-                    !cmd && event.utf16CodePoint > 0 -> {
-                        val ch = event.utf16CodePoint.toChar()
-                        if (isCalc) {
-                            val op = CalcOperator.fromChar(ch)
-                            val upper = ch.uppercaseChar()
-                            val isValidStandard = BaseConverter.isValidCharForBase(upper, calcState.base)
-                            val isValidEridian = calcState.base == 6 && run {
-                                val parsed = BaseConverter.sanitizeSenaryInput(ch.toString())
-                                parsed.containedEridianSymbols && parsed.digits.length == 1
-                            }
-                            when {
-                                op != null -> {
-                                    calculatorController.onOperatorTap(op)
-                                    true
-                                }
-                                ch == '=' -> {
-                                    calculatorController.onEquals()
-                                    true
-                                }
-                                ch == '.' || ch == ',' -> {
-                                    calculatorController.onDecimalPointTap()
-                                    true
-                                }
-                                ch == '(' || ch == ')' -> {
-                                    calculatorController.onParenthesisTap()
-                                    true
-                                }
-                                isValidStandard || isValidEridian -> {
-                                    calculatorController.onDigitTap(ch)
-                                    true
-                                }
-                                else -> false
-                            }
-                        } else {
-                            val upper = ch.uppercaseChar()
-                            val isValidStandard = BaseConverter.isValidCharForBase(upper, uiState.sourceBase)
-                            val isValidEridian = uiState.sourceBase == 6 && run {
-                                val parsed = BaseConverter.sanitizeSenaryInput(ch.toString())
-                                parsed.containedEridianSymbols && parsed.digits.length == 1
-                            }
-                            if (isValidStandard || isValidEridian) {
-                                controller.onDigitTap(ch)
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                    }
-
-                    else -> false
                 }
             }
-    ) {
+
+            cmd && event.key == Key.Comma -> {
+                if (uiState.showSettings) controller.onDismissSettings()
+                else controller.onOpenSettings()
+                true
+            }
+
+            uiState.showSettings || uiState.activePicker != null || calcState.showBasePicker -> false
+
+            cmd && event.key == Key.One -> {
+                controller.onSelectAppTab(AppTab.CONVERTER)
+                true
+            }
+
+            cmd && event.key == Key.Two -> {
+                controller.onSelectAppTab(AppTab.CALCULATOR)
+                true
+            }
+
+            cmd && event.key == Key.Tab -> {
+                val next = if (isCalc) AppTab.CONVERTER else AppTab.CALCULATOR
+                controller.onSelectAppTab(next)
+                true
+            }
+
+            cmd && event.key == Key.C -> {
+                copyOutput()
+                true
+            }
+
+            cmd && event.key == Key.V -> {
+                pasteInput()
+                true
+            }
+
+            cmd && event.key == Key.R -> {
+                if (!isCalc) {
+                    controller.replayAnimation()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            cmd && event.key == Key.E -> {
+                if (isCalc) {
+                    calculatorController.onToggleEridianMode()
+                } else {
+                    controller.onToggleEridianMode()
+                }
+                true
+            }
+
+            cmd && event.key == Key.D -> {
+                if (isCalc) {
+                    calculatorController.onToggleDivisionMode()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            cmd && event.isShiftPressed && event.key == Key.S -> {
+                if (!isCalc) {
+                    controller.onSwapBases()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            event.key == Key.Backspace -> {
+                if (isCalc) calculatorController.onBackspace() else controller.onBackspace()
+                true
+            }
+
+            event.key == Key.Delete -> {
+                if (isCalc) calculatorController.onClear() else controller.onClear()
+                true
+            }
+
+            event.key == Key.Enter || event.key == Key.NumPadEnter -> {
+                if (isCalc) {
+                    calculatorController.onEquals()
+                    true
+                } else {
+                    false
+                }
+            }
+
+            !cmd && event.utf16CodePoint > 0 -> {
+                val ch = event.utf16CodePoint.toChar()
+                if (isCalc) {
+                    val op = CalcOperator.fromChar(ch)
+                    val upper = ch.uppercaseChar()
+                    val isValidStandard = BaseConverter.isValidCharForBase(upper, calcState.base)
+                    val isValidEridian = calcState.base == 6 && run {
+                        val parsed = BaseConverter.sanitizeSenaryInput(ch.toString())
+                        parsed.containedEridianSymbols && parsed.digits.length == 1
+                    }
+                    when {
+                        op != null -> {
+                            calculatorController.onOperatorTap(op)
+                            true
+                        }
+                        ch == '√' || ((ch == 'r' || ch == 'R') && calcState.base < 28) -> {
+                            calculatorController.onSqrtTap()
+                            true
+                        }
+                        ch == '=' -> {
+                            calculatorController.onEquals()
+                            true
+                        }
+                        ch == '.' || ch == ',' -> {
+                            calculatorController.onDecimalPointTap()
+                            true
+                        }
+                        ch == '(' || ch == ')' -> {
+                            calculatorController.onParenthesisTap()
+                            true
+                        }
+                        isValidStandard || isValidEridian -> {
+                            calculatorController.onDigitTap(ch)
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    val upper = ch.uppercaseChar()
+                    val isValidStandard = BaseConverter.isValidCharForBase(upper, uiState.sourceBase)
+                    val isValidEridian = uiState.sourceBase == 6 && run {
+                        val parsed = BaseConverter.sanitizeSenaryInput(ch.toString())
+                        parsed.containedEridianSymbols && parsed.digits.length == 1
+                    }
+                    if (isValidStandard || isValidEridian) {
+                        controller.onDigitTap(ch)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+
+            else -> false
+        }
+    }
+
+    DisposableEffect(onRegisterKeyHandler) {
+        onRegisterKeyHandler { event -> currentKeyHandler(event) }
+        onDispose { onRegisterKeyHandler { false } }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
@@ -387,6 +387,7 @@ fun DesktopRadixScreen(
                             onDigitTap = calculatorController::onDigitTap,
                             onDecimalPointTap = calculatorController::onDecimalPointTap,
                             onOperatorTap = calculatorController::onOperatorTap,
+                            onSqrtTap = calculatorController::onSqrtTap,
                             onParenthesisTap = calculatorController::onParenthesisTap,
                             onEqualsTap = calculatorController::onEquals,
                             onBackspace = calculatorController::onBackspace,
@@ -394,7 +395,6 @@ fun DesktopRadixScreen(
                             onPaste = pasteInput,
                             onCopy = copyOutput,
                             onSelectDivisionMode = calculatorController::onSelectDivisionMode,
-                            onToggleEridianMode = calculatorController::onToggleEridianMode,
                             onSetEridianMode = calculatorController::onSetEridianMode,
                             onSetQwertyBase36 = controller::onSetQwertyBase36,
                             onToggleHistory = calculatorController::onToggleHistory,
@@ -514,10 +514,15 @@ fun DesktopRadixScreen(
             SettingsScreen(
                 selectedTab = uiState.selectedSettingsTab,
                 themeMode = uiState.themeMode,
+                themePreset = uiState.themePreset,
+                customThemeConfig = uiState.customThemeConfig,
                 speedConfig = uiState.speedConfig,
                 canReplay = uiState.inputText.isNotEmpty(),
                 onSelectTab = controller::onSelectSettingsTab,
                 onSelectThemeMode = controller::onSelectThemeMode,
+                onSelectThemePreset = controller::onSelectThemePreset,
+                onUpdateCustomTheme = controller::onUpdateCustomTheme,
+                onResetCustomTheme = controller::onResetCustomTheme,
                 onSelectSpeedPreset = controller::onSelectSpeedPreset,
                 onSpeedProgressChange = controller::onSpeedProgressChange,
                 onSelectDelayPreset = controller::onSelectDelayPreset,

@@ -29,6 +29,7 @@ data class BaseCalculatorUiState(
         get() = when (val res = evalResult) {
             is CalcEvalResult.Success -> {
                 val raw = when {
+                    res.isIrrational -> res.formattedRadix
                     res.rational.isInteger -> res.formattedQuotient
                     divisionMode == DivisionDisplayMode.FRACTION ->
                         res.formattedFraction ?: res.formattedQuotient
@@ -89,6 +90,13 @@ class DesktopCalculatorController {
         updateExpression(nextExpr)
     }
 
+    fun onSqrtTap() {
+        val current = _uiState.value
+        if (current.expression.length >= MAX_EXPRESSION_LENGTH) return
+        val nextExpr = BaseCalculatorEngine.appendSqrt(current.expression)
+        updateExpression(nextExpr)
+    }
+
     fun onParenthesisTap() {
         val current = _uiState.value
         if (current.expression.length >= MAX_EXPRESSION_LENGTH) return
@@ -117,6 +125,7 @@ class DesktopCalculatorController {
         val res = BaseCalculatorEngine.evaluate(current.expression, current.base)
         if (res is CalcEvalResult.Success) {
             val displaySummary = when {
+                res.isIrrational -> "≈ ${res.formattedRadix}"
                 res.rational.isInteger -> res.formattedQuotient
                 current.divisionMode == DivisionDisplayMode.FRACTION ->
                     res.formattedFraction ?: res.formattedQuotient
@@ -125,6 +134,7 @@ class DesktopCalculatorController {
                 else -> res.formattedRadix
             }
             val nextExpression = when {
+                res.isIrrational -> res.plainRadixResult
                 res.rational.isInteger -> res.formattedQuotient
                 current.divisionMode == DivisionDisplayMode.RADIX -> res.plainRadixResult
                 else -> res.formattedFraction ?: res.plainRadixResult

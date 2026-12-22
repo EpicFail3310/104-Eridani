@@ -146,12 +146,14 @@ sealed interface CalcEvalResult {
         /** Formatted non-zero remainder in [base]. */
         val formattedRemainder: String? = null,
         /** Divisor formatted in [base] corresponding to [remainder] (usually reduced denominator or original divisor). */
-        val formattedDivisor: String? = null
+        val formattedDivisor: String? = null,
+        /** True when the result came from an irrational root approximation (e.g. `√2`, `2^(1/3)`). */
+        val isIrrational: Boolean = false
     ) : CalcEvalResult {
         val hasFractionalPart: Boolean get() = !rational.isInteger
-        val hasRemainder: Boolean get() = remainder != null && remainder.signum() != 0
+        val hasRemainder: Boolean get() = !isIrrational && remainder != null && remainder.signum() != 0
         /** Alias kept for compatibility — exact value in radix representation when integer or plain radix otherwise. */
-        val formattedResult: String get() = if (rational.isInteger) formattedQuotient else plainRadixResult
+        val formattedResult: String get() = if (rational.isInteger && !isIrrational) formattedQuotient else plainRadixResult
     }
 
     data class Error(val message: String) : CalcEvalResult
@@ -171,9 +173,12 @@ data class CalcHistoryEntry(
 object BaseCalculatorEngine {
 
     private const val MAX_EXPONENT = 1024
+    private const val MAX_ROOT_DEGREE = 64
     private const val MAX_RESULT_BITS = 4096
     private const val MAX_FRACTION_DIGITS = 16
     private const val PLAIN_COPY_FRACTION_DIGITS = 12
+    private const val MIN_ROOT_SCALE_BITS = 100
+    const val SQRT_SYMBOL: Char = '√'
 
     /**
      * Converts every number token (including fractional base-imal numbers with `.`)
@@ -230,6 +235,7 @@ object BaseCalculatorEngine {
             val op = CalcOperator.fromChar(ch)
             when {
                 op != null -> out.append(op.symbol)
+                ch == SQRT_SYMBOL -> out.append(SQRT_SYMBOL)
                 ch == '(' || ch == ')' -> out.append(ch)
                 ch == '.' || ch == ',' -> out.append('.')
                 ch.isWhitespace() -> Unit
@@ -331,6 +337,9 @@ object BaseCalculatorEngine {
             while (idx >= 0 && (isOperandChar(buf[idx], base) || buf[idx] == '.')) {
                 idx--
             }
+            while (idx >= 0 && buf[idx] == SQRT_SYMBOL) {
+                idx--
+            }
             val opStart = idx + 1
             if (opStart == end) return null
             opStart
@@ -346,8 +355,9 @@ object BaseCalculatorEngine {
         while (i < expression.length && expression[i].isWhitespace()) i++
         if (i >= expression.length) return "" to i
 
-        if (expression[i] == '(') {
-            val start = i
+        val start = i
+        while (i < expression.length && expression[i] == SQRT_SYMBOL) i++
+        if (i < expression.length && expression[i] == '(') {
             var depth = 0
             while (i < expression.length) {
                 when (expression[i]) {
@@ -365,7 +375,6 @@ object BaseCalculatorEngine {
             return expression.substring(start, i) to i
         }
 
-        val start = i
         while (i < expression.length && (isOperandChar(expression[i], base) || expression[i] == '.')) {
             i++
         }
@@ -551,7 +560,7 @@ object BaseCalculatorEngine {
     fun appendDecimalPoint(expression: String, base: Int): String {
         if (expression.isEmpty()) return "0."
         val last = expression.last()
-        if (last == '(' || CalcOperator.isOperatorChar(last)) {
+        if (last == '(' || last == SQRT_SYMBOL || CalcOperator.isOperatorChar(last)) {
             return "${expression}0."
         }
         if (last == ')') {
@@ -569,13 +578,24 @@ object BaseCalculatorEngine {
     }
 
     /**
-     * Smart parenthesis insertion: inserts '(' after empty/operator/'(', else ')' when unclosed.
+     * Appends the square-root prefix operator `√`.
+     * Automatically appends `0` if a trailing radix point was left unfinished.
+     */
+    fun appendSqrt(expression: String): String {
+        if (expression.isEmpty()) return SQRT_SYMBOL.toString()
+        val last = expression.last()
+        val cleaned = if (last == '.') "${expression}0" else expression
+        return "$cleaned$SQRT_SYMBOL"
+    }
+
+    /**
+     * Smart parenthesis insertion: inserts '(' after empty/operator/'('/'√', else ')' when unclosed.
      */
     fun appendSmartParenthesis(expression: String): String {
         val openCount = expression.count { it == '(' }
         val closeCount = expression.count { it == ')' }
         val last = expression.lastOrNull()
-        val shouldOpen = last == null || last == '(' || CalcOperator.isOperatorChar(last)
+        val shouldOpen = last == null || last == '(' || last == SQRT_SYMBOL || CalcOperator.isOperatorChar(last)
         return if (shouldOpen || openCount <= closeCount) {
             "$expression("
         } else {
@@ -619,21 +639,31 @@ object BaseCalculatorEngine {
             return CalcEvalResult.Error(e.message ?: "Invalid syntax")
         }
 
-        val rational = try {
-            evalRpn(rpn)
+        val evalOutput = try {
+            evalRpn(rpn, base)
         } catch (e: ArithmeticException) {
             return CalcEvalResult.Error(e.message ?: "Math error")
         } catch (e: IllegalArgumentException) {
             return CalcEvalResult.Error(e.message ?: "Invalid expression")
         }
 
+        val rational = evalOutput.rational
+        val isIrrational = evalOutput.isIrrational
+
         val quotient = rational.truncToBigInteger()
         val formattedQuotient = formatBigIntInBase(quotient, base)
-        val (formattedRadix, isRepeatingOrTrunc) = formatRationalInBase(rational, base, MAX_FRACTION_DIGITS)
+        val (formattedRadixRaw, isRepeatingOrTruncRaw) = formatRationalInBase(rational, base, MAX_FRACTION_DIGITS)
+        val formattedRadix = if (isIrrational && !formattedRadixRaw.endsWith("…")) {
+            "$formattedRadixRaw…"
+        } else {
+            formattedRadixRaw
+        }
+        val isRepeatingOrTrunc = isIrrational || isRepeatingOrTruncRaw
         val (plainRadix, _) = formatRationalPlainInBase(rational, base, PLAIN_COPY_FRACTION_DIGITS)
-        val (decText, _) = formatRationalInBase(rational, 10, MAX_FRACTION_DIGITS)
+        val (decTextRaw, _) = formatRationalInBase(rational, 10, MAX_FRACTION_DIGITS)
+        val decText = if (isIrrational && !decTextRaw.endsWith("…")) "$decTextRaw…" else decTextRaw
 
-        val (formattedFraction, formattedMixed) = if (!rational.isInteger) {
+        val (formattedFraction, formattedMixed) = if (!isIrrational && !rational.isInteger) {
             val nStr = formatBigIntInBase(rational.numerator, base)
             val dStr = formatBigIntInBase(rational.denominator, base)
             val frac = "$nStr/$dStr"
@@ -653,6 +683,7 @@ object BaseCalculatorEngine {
         // Compute clear integer remainder: prefer original A / B divisor if simple integer division,
         // otherwise use reduced rational remainder (`numerator % denominator`).
         val (remBigInt, divBigInt) = when {
+            isIrrational -> null to null
             simpleIntDiv != null && simpleIntDiv.second.signum() != 0 ->
                 simpleIntDiv.second to simpleIntDiv.first
             !rational.isInteger ->
@@ -679,13 +710,20 @@ object BaseCalculatorEngine {
                 formatBigIntInBase(divBigInt.abs(), base)
             } else {
                 null
-            }
+            },
+            isIrrational = isIrrational
         )
     }
+
+    private data class EvalValue(
+        val rational: Rational,
+        val isIrrational: Boolean = false
+    )
 
     private sealed interface Token {
         data class NumberToken(val value: Rational) : Token
         data class OpToken(val op: CalcOperator) : Token
+        data object SqrtToken : Token
         data object LParen : Token
         data object RParen : Token
     }
@@ -696,7 +734,7 @@ object BaseCalculatorEngine {
     private fun isUnaryPosition(expression: String, index: Int): Boolean {
         if (index == 0) return true
         val prev = expression[index - 1]
-        return prev == '(' || CalcOperator.isOperatorChar(prev)
+        return prev == '(' || prev == SQRT_SYMBOL || CalcOperator.isOperatorChar(prev)
     }
 
     private fun parseNumberInBase(raw: String, base: Int): Rational {
@@ -737,19 +775,27 @@ object BaseCalculatorEngine {
                     tokens += Token.RParen
                     i++
                 }
+                ch == SQRT_SYMBOL -> {
+                    val prev = tokens.lastOrNull()
+                    if (prev is Token.NumberToken || prev is Token.RParen) {
+                        tokens += Token.OpToken(CalcOperator.MUL)
+                    }
+                    tokens += Token.SqrtToken
+                    i++
+                }
                 else -> {
                     val op = CalcOperator.fromChar(ch)
                     if (op != null) {
                         val prev = tokens.lastOrNull()
                         val isUnaryMinus = op == CalcOperator.SUB &&
-                            (prev == null || prev is Token.LParen || prev is Token.OpToken)
+                            (prev == null || prev is Token.LParen || prev is Token.OpToken || prev is Token.SqrtToken)
                         if (isUnaryMinus) {
                             if (i + 1 < expression.length && (isOperandChar(expression[i + 1], base) || expression[i + 1] == '.')) {
                                 i++
                                 val (num, nextIdx) = readNumberToken(expression, i, base)
                                 tokens += Token.NumberToken(num.negate())
                                 i = nextIdx
-                            } else if (i + 1 < expression.length && expression[i + 1] == '(') {
+                            } else if (i + 1 < expression.length && (expression[i + 1] == '(' || expression[i + 1] == SQRT_SYMBOL)) {
                                 tokens += Token.NumberToken(Rational.ONE.negate())
                                 tokens += Token.OpToken(CalcOperator.MUL)
                                 i++
@@ -802,18 +848,26 @@ object BaseCalculatorEngine {
         for (token in tokens) {
             when (token) {
                 is Token.NumberToken -> output += token
+                Token.SqrtToken -> ops.addLast(token)
                 is Token.OpToken -> {
                     while (ops.isNotEmpty()) {
                         val top = ops.last()
-                        if (top is Token.OpToken) {
-                            val higher = top.op.precedence > token.op.precedence
-                            val equalLeft = top.op.precedence == token.op.precedence && !token.op.rightAssociative
-                            if (higher || equalLeft) {
+                        when (top) {
+                            Token.SqrtToken -> {
+                                // Unary prefix root binds tighter than all binary operators
                                 output += ops.removeLast()
-                                continue
                             }
+                            is Token.OpToken -> {
+                                val higher = top.op.precedence > token.op.precedence
+                                val equalLeft = top.op.precedence == token.op.precedence && !token.op.rightAssociative
+                                if (higher || equalLeft) {
+                                    output += ops.removeLast()
+                                } else {
+                                    break
+                                }
+                            }
+                            else -> break
                         }
-                        break
                     }
                     ops.addLast(token)
                 }
@@ -844,54 +898,85 @@ object BaseCalculatorEngine {
         return output
     }
 
-    private fun evalRpn(rpn: List<Token>): Rational {
-        val stack = ArrayDeque<Rational>()
+    private fun evalRpn(rpn: List<Token>, base: Int): EvalValue {
+        val stack = ArrayDeque<EvalValue>()
         for (token in rpn) {
             when (token) {
-                is Token.NumberToken -> stack.addLast(token.value)
+                is Token.NumberToken -> stack.addLast(EvalValue(token.value, isIrrational = false))
+                Token.SqrtToken -> {
+                    if (stack.isEmpty()) {
+                        throw IllegalArgumentException("Incomplete expression")
+                    }
+                    val operand = stack.removeLast()
+                    val result = computeRationalRoot(operand.rational, 2, base)
+                    stack.addLast(
+                        EvalValue(
+                            rational = result.rational,
+                            isIrrational = operand.isIrrational || result.isIrrational
+                        )
+                    )
+                }
                 is Token.OpToken -> {
                     if (stack.size < 2) {
                         throw IllegalArgumentException("Incomplete expression")
                     }
                     val right = stack.removeLast()
                     val left = stack.removeLast()
-                    val result = when (token.op) {
-                        CalcOperator.ADD -> left + right
-                        CalcOperator.SUB -> left - right
+                    val combinedIrrational = left.isIrrational || right.isIrrational
+                    val result: EvalValue = when (token.op) {
+                        CalcOperator.ADD -> EvalValue(left.rational + right.rational, combinedIrrational)
+                        CalcOperator.SUB -> EvalValue(left.rational - right.rational, combinedIrrational)
                         CalcOperator.MUL -> {
-                            if (left.numerator.bitLength() + right.numerator.bitLength() > MAX_RESULT_BITS ||
-                                left.denominator.bitLength() + right.denominator.bitLength() > MAX_RESULT_BITS
+                            if (left.rational.numerator.bitLength() + right.rational.numerator.bitLength() > MAX_RESULT_BITS ||
+                                left.rational.denominator.bitLength() + right.rational.denominator.bitLength() > MAX_RESULT_BITS
                             ) {
                                 throw ArithmeticException("Result too large")
                             }
-                            left * right
+                            EvalValue(left.rational * right.rational, combinedIrrational)
                         }
                         CalcOperator.DIV -> {
-                            if (right.isZero) throw ArithmeticException("Cannot divide by zero")
-                            left / right
+                            if (right.rational.isZero) throw ArithmeticException("Cannot divide by zero")
+                            EvalValue(left.rational / right.rational, combinedIrrational)
                         }
                         CalcOperator.MOD -> {
-                            if (right.isZero) throw ArithmeticException("Cannot modulo by zero")
-                            left.remainder(right)
+                            if (right.rational.isZero) throw ArithmeticException("Cannot modulo by zero")
+                            EvalValue(left.rational.remainder(right.rational), combinedIrrational)
                         }
                         CalcOperator.POW -> {
-                            if (!right.isInteger) {
-                                throw ArithmeticException("Fractional exponent not supported")
+                            val expRat = right.rational
+                            if (expRat.isInteger) {
+                                val expBig = expRat.numerator
+                                if (expBig.abs() > BigInteger.valueOf(MAX_EXPONENT.toLong())) {
+                                    throw ArithmeticException("Exponent too large (max $MAX_EXPONENT)")
+                                }
+                                val exp = expBig.toInt()
+                                val maxOperandBits = maxOf(left.rational.numerator.bitLength(), left.rational.denominator.bitLength())
+                                if (maxOperandBits > 1 && maxOperandBits.toLong() * kotlin.math.abs(exp) > MAX_RESULT_BITS) {
+                                    throw ArithmeticException("Result too large")
+                                }
+                                EvalValue(left.rational.pow(exp), combinedIrrational)
+                            } else {
+                                if (expRat.denominator > BigInteger.valueOf(MAX_ROOT_DEGREE.toLong())) {
+                                    throw ArithmeticException("Root degree too large (max $MAX_ROOT_DEGREE)")
+                                }
+                                val pBig = expRat.numerator
+                                if (pBig.abs() > BigInteger.valueOf(MAX_EXPONENT.toLong())) {
+                                    throw ArithmeticException("Exponent too large (max $MAX_EXPONENT)")
+                                }
+                                val degree = expRat.denominator.toInt()
+                                val power = pBig.toInt()
+                                val rootVal = computeRationalRoot(left.rational, degree, base)
+                                val maxRootBits = maxOf(rootVal.rational.numerator.bitLength(), rootVal.rational.denominator.bitLength())
+                                if (maxRootBits > 1 && maxRootBits.toLong() * kotlin.math.abs(power) > MAX_RESULT_BITS) {
+                                    throw ArithmeticException("Result too large")
+                                }
+                                val powered = rootVal.rational.pow(power)
+                                EvalValue(powered, combinedIrrational || rootVal.isIrrational)
                             }
-                            val expBig = right.numerator
-                            if (expBig.abs() > BigInteger.valueOf(MAX_EXPONENT.toLong())) {
-                                throw ArithmeticException("Exponent too large (max $MAX_EXPONENT)")
-                            }
-                            val exp = expBig.toInt()
-                            val maxOperandBits = maxOf(left.numerator.bitLength(), left.denominator.bitLength())
-                            if (maxOperandBits > 1 && maxOperandBits.toLong() * kotlin.math.abs(exp) > MAX_RESULT_BITS) {
-                                throw ArithmeticException("Result too large")
-                            }
-                            left.pow(exp)
                         }
                     }
-                    if (result.numerator.bitLength() > MAX_RESULT_BITS ||
-                        result.denominator.bitLength() > MAX_RESULT_BITS
+                    if (result.rational.numerator.bitLength() > MAX_RESULT_BITS ||
+                        result.rational.denominator.bitLength() > MAX_RESULT_BITS
                     ) {
                         throw ArithmeticException("Result too large")
                     }
@@ -904,6 +989,81 @@ object BaseCalculatorEngine {
             throw IllegalArgumentException("Invalid expression")
         }
         return stack.last()
+    }
+
+    /**
+     * Computes the exact real `n`-th root of [value] when both numerator and denominator are exact
+     * `n`-th powers; otherwise returns a high-precision rational approximation with `isIrrational = true`.
+     */
+    private fun computeRationalRoot(value: Rational, n: Int, base: Int): EvalValue {
+        require(n >= 2) { "Root degree must be at least 2" }
+        if (value.isZero) return EvalValue(Rational.ZERO, isIrrational = false)
+        if (value.isNegative) {
+            if (n % 2 == 0) {
+                val label = if (n == 2) "square root" else "even root"
+                throw ArithmeticException("Cannot take $label of a negative number")
+            }
+        }
+
+        val isNeg = value.isNegative
+        val absNum = value.numerator.abs()
+        val den = value.denominator
+
+        val exactNum = exactNthRoot(absNum, n)
+        val exactDen = exactNthRoot(den, n)
+        if (exactNum != null && exactDen != null) {
+            val signedNum = if (isNeg) exactNum.negate() else exactNum
+            return EvalValue(Rational.of(signedNum, exactDen), isIrrational = false)
+        }
+
+        // Approximate using a power of `base` giving >= 24 digits in `base` and >= 100 bits precision
+        val bigBase = BigInteger.valueOf(base.toLong())
+        var scaleDigits = MAX_FRACTION_DIGITS + 8
+        var scale = bigBase.pow(scaleDigits)
+        while (scale.bitLength() < MIN_ROOT_SCALE_BITS) {
+            scaleDigits += 4
+            scale = bigBase.pow(scaleDigits)
+        }
+
+        // floor( (absNum * scale^n) / den )^(1/n)
+        val scalePowN = scale.pow(n)
+        val scaledInteger = absNum.multiply(scalePowN).divide(den)
+        val approxNum = integerNthRootFloor(scaledInteger, n)
+        val signedApprox = if (isNeg) approxNum.negate() else approxNum
+        return EvalValue(Rational.of(signedApprox, scale), isIrrational = true)
+    }
+
+    private fun exactNthRoot(value: BigInteger, n: Int): BigInteger? {
+        val root = integerNthRootFloor(value, n)
+        return if (root.pow(n) == value) root else null
+    }
+
+    private fun integerNthRootFloor(value: BigInteger, n: Int): BigInteger {
+        if (value.signum() <= 0) return BigInteger.ZERO
+        if (value == BigInteger.ONE) return BigInteger.ONE
+        if (n == 2) return integerSqrtFloor(value)
+
+        val nBig = BigInteger.valueOf(n.toLong())
+        val nMinusOne = BigInteger.valueOf((n - 1).toLong())
+        // Initial upper guess strictly >= floor(value^(1/n))
+        val initialBits = (value.bitLength() + n - 1) / n
+        var x = BigInteger.ONE.shiftLeft(initialBits)
+        while (true) {
+            val xPow = x.pow(n - 1)
+            val next = x.multiply(nMinusOne).add(value.divide(xPow)).divide(nBig)
+            if (next >= x) return x
+            x = next
+        }
+    }
+
+    private fun integerSqrtFloor(value: BigInteger): BigInteger {
+        if (value.signum() <= 0) return BigInteger.ZERO
+        var x = BigInteger.ONE.shiftLeft((value.bitLength() + 1) / 2)
+        while (true) {
+            val next = x.add(value.divide(x)).shiftRight(1)
+            if (next >= x) return x
+            x = next
+        }
     }
 
     /** Returns `(divisor, remainder)` for a simple top-level integer division `A / B`. */

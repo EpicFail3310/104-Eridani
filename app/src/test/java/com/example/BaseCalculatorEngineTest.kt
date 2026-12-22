@@ -135,5 +135,75 @@ class BaseCalculatorEngineTest {
 
         val partial = BaseCalculatorEngine.parseDisplaySegments("3/", 10)
         assertEquals(listOf(com.example.domain.ExprSegment.Fraction("3", "")), partial)
+
+        val sqrtFrac = BaseCalculatorEngine.parseDisplaySegments("1/√4+√9/3", 10)
+        assertEquals(3, sqrtFrac.size)
+        assertEquals(com.example.domain.ExprSegment.Fraction("1", "√4"), sqrtFrac[0])
+        assertEquals(com.example.domain.ExprSegment.Fraction("√9", "3"), sqrtFrac[2])
+    }
+
+    @Test
+    fun `evaluates exact and approximate square roots and nth roots across bases`() {
+        val exactInt = BaseCalculatorEngine.evaluate("√9", 10) as CalcEvalResult.Success
+        assertEquals("3", exactInt.formattedQuotient)
+        assertFalse(exactInt.isIrrational)
+        assertTrue(exactInt.rational.isInteger)
+
+        val exactFrac = BaseCalculatorEngine.evaluate("√(9/4)", 10) as CalcEvalResult.Success
+        assertEquals("3/2", exactFrac.formattedFraction)
+        assertEquals("1.5", exactFrac.formattedRadix)
+        assertFalse(exactFrac.isIrrational)
+
+        // 100 in base 6 is 36 -> sqrt is 6 = 10 in base 6
+        val b6 = BaseCalculatorEngine.evaluate("√100", 6) as CalcEvalResult.Success
+        assertEquals("10", b6.formattedQuotient)
+        assertEquals("6", b6.decimalText)
+        assertFalse(b6.isIrrational)
+
+        // 100 in base 16 is 256 -> sqrt is 16 = 10 in base 16
+        val b16 = BaseCalculatorEngine.evaluate("√100", 16) as CalcEvalResult.Success
+        assertEquals("10", b16.formattedQuotient)
+        assertEquals("16", b16.decimalText)
+        assertFalse(b16.isIrrational)
+
+        // Implicit multiplication and nested roots
+        assertEquals("6", (BaseCalculatorEngine.evaluate("2√9", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("-3", (BaseCalculatorEngine.evaluate("-√9", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("2", (BaseCalculatorEngine.evaluate("√√16", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("6", (BaseCalculatorEngine.evaluate("√(9+16)+1", 10) as CalcEvalResult.Success).formattedQuotient)
+
+        // Irrational square root
+        val sqrt2 = BaseCalculatorEngine.evaluate("√2", 10) as CalcEvalResult.Success
+        assertTrue(sqrt2.isIrrational)
+        assertTrue(sqrt2.isRepeatingOrTruncated)
+        assertTrue(sqrt2.formattedRadix.startsWith("1.41421356"))
+        assertFalse(sqrt2.hasRemainder)
+
+        // Negative square root rejected
+        assertTrue(BaseCalculatorEngine.evaluate("√-4", 10) is CalcEvalResult.Error)
+        assertTrue(BaseCalculatorEngine.evaluate("(-4)^(1/2)", 10) is CalcEvalResult.Error)
+
+        // Rational nth roots via exponent
+        val cubeExact = BaseCalculatorEngine.evaluate("8^(1/3)", 10) as CalcEvalResult.Success
+        assertEquals("2", cubeExact.formattedQuotient)
+        assertFalse(cubeExact.isIrrational)
+
+        val cubeNeg = BaseCalculatorEngine.evaluate("(-8)^(1/3)", 10) as CalcEvalResult.Success
+        assertEquals("-2", cubeNeg.formattedQuotient)
+        assertFalse(cubeNeg.isIrrational)
+
+        val twoThirds = BaseCalculatorEngine.evaluate("27^(2/3)", 10) as CalcEvalResult.Success
+        assertEquals("9", twoThirds.formattedQuotient)
+        assertFalse(twoThirds.isIrrational)
+
+        val cubeApprox = BaseCalculatorEngine.evaluate("2^(1/3)", 10) as CalcEvalResult.Success
+        assertTrue(cubeApprox.isIrrational)
+        assertTrue(cubeApprox.formattedRadix.startsWith("1.25992104"))
+
+        // appendSqrt helper & sanitization
+        assertEquals("√", BaseCalculatorEngine.appendSqrt(""))
+        assertEquals("2√", BaseCalculatorEngine.appendSqrt("2"))
+        assertEquals("1.0√", BaseCalculatorEngine.appendSqrt("1."))
+        assertEquals("√100", BaseCalculatorEngine.sanitizeExpressionForBase("√100", 6).first)
     }
 }
