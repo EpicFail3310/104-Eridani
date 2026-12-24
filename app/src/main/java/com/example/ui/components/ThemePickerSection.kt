@@ -90,47 +90,43 @@ fun ThemeModeSelectorCard(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                options.forEach { (mode, labelRes, icon) ->
-                    val selected = mode == themeMode
-                    Surface(
-                        onClick = { onSelectThemeMode(mode) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .testTag("theme_mode_${mode.name.lowercase()}")
+            SlidingSegmentedBar(
+                itemCount = options.size,
+                selectedIndex = options.indexOfFirst { it.first == themeMode }.coerceAtLeast(0),
+                onSelect = { idx -> onSelectThemeMode(options[idx].first) },
+                height = 42.dp,
+                cornerRadius = 12.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                indicatorElevation = 1.5.dp,
+                dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+                showDividers = false,
+                enforceMinTouchTarget = false,
+                itemTestTag = { idx -> "theme_mode_${options[idx].first.name.lowercase()}" },
+                itemContent = { idx, isSelected, contentColor ->
+                    val (_, labelRes, icon) = options[idx]
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.size(5.dp))
-                            Text(
-                                text = stringResource(labelRes),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = contentColor
+                        )
+                        Spacer(modifier = Modifier.size(5.dp))
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            color = contentColor
+                        )
                     }
                 }
-            }
+            )
         }
     }
 }
@@ -140,14 +136,15 @@ fun ThemeModeSelectorCard(
 fun ThemePresetGallery(
     selectedPreset: AppThemePreset,
     effectiveDynamic: Boolean,
+    supportsDynamicColor: Boolean,
     themeMode: AppThemeMode,
     customConfig: CustomThemeConfig,
     onSelectPreset: (AppThemePreset) -> Unit,
+    onSelectDynamicColor: () -> Unit,
     onUpdateCustomConfig: (CustomThemeConfig) -> Unit,
     onResetCustomConfig: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val extendedColors = LocalRadixColors.current
     val isDark = when (themeMode) {
         AppThemeMode.SYSTEM -> isSystemInDarkTheme()
         AppThemeMode.LIGHT -> false
@@ -156,7 +153,7 @@ fun ThemePresetGallery(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = stringResource(R.string.color_themes_title),
@@ -165,26 +162,47 @@ fun ThemePresetGallery(
             color = MaterialTheme.colorScheme.onBackground
         )
 
-        val rows = AppThemePreset.entries.chunked(2)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val entries = buildList<AppThemePreset?> {
+            AppThemePreset.entries.forEach { preset ->
+                add(preset)
+                if (preset == AppThemePreset.DEFAULT) {
+                    add(null) // Device dynamic wallpaper card directly after 104 Classic
+                }
+            }
+        }
+        val rows = entries.chunked(2)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEach { pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     pair.forEach { preset ->
-                        val isSelected = selectedPreset == preset &&
-                            !(preset == AppThemePreset.DEFAULT && effectiveDynamic)
-                        ThemePresetCard(
-                            preset = preset,
-                            isDark = isDark,
-                            customConfig = customConfig,
-                            selected = isSelected,
-                            onClick = { onSelectPreset(preset) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("theme_preset_${preset.id}")
-                        )
+                        if (preset == null) {
+                            DeviceThemeCard(
+                                supportsDynamicColor = supportsDynamicColor,
+                                selected = effectiveDynamic,
+                                onClick = {
+                                    if (supportsDynamicColor) onSelectDynamicColor()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("theme_preset_device")
+                            )
+                        } else {
+                            val isSelected = selectedPreset == preset &&
+                                !(preset == AppThemePreset.DEFAULT && effectiveDynamic)
+                            ThemePresetCard(
+                                preset = preset,
+                                isDark = isDark,
+                                customConfig = customConfig,
+                                selected = isSelected,
+                                onClick = { onSelectPreset(preset) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("theme_preset_${preset.id}")
+                            )
+                        }
                     }
                     if (pair.size == 1) {
                         Spacer(modifier = Modifier.weight(1f))
@@ -230,8 +248,8 @@ private fun ThemePresetCard(
         modifier = modifier.minimumInteractiveComponentSize()
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -298,6 +316,109 @@ private fun ThemePresetCard(
                 )
                 Text(
                     text = preset.inspiration,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = mutedColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceThemeCard(
+    supportsDynamicColor: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extendedColors = LocalRadixColors.current
+    val bgColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val accentColor = MaterialTheme.colorScheme.tertiary
+    val surfaceColor = MaterialTheme.colorScheme.surfaceVariant
+    val inkColor = MaterialTheme.colorScheme.onSurface
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val borderColor = if (selected) primaryColor else extendedColors.cardBorder
+
+    Surface(
+        onClick = onClick,
+        enabled = supportsDynamicColor,
+        shape = RoundedCornerShape(16.dp),
+        color = bgColor,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
+        modifier = modifier.minimumInteractiveComponentSize()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(primaryColor)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(surfaceColor)
+                            .border(1.dp, inkColor.copy(alpha = 0.25f), CircleShape)
+                    )
+                }
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(primaryColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.device_theme_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (supportsDynamicColor) inkColor else mutedColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(
+                        if (supportsDynamicColor) R.string.device_theme_subtitle
+                        else R.string.device_theme_unsupported
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = mutedColor,
                     maxLines = 1,
@@ -449,13 +570,16 @@ private fun CustomThemeEditorCard(
                 ) {
                     CustomThemeConfig.BACKGROUND_PRESETS.forEach { (label, bgArgb) ->
                         val selected = (config.backgroundArgb and 0xFFFFFFL) == (bgArgb and 0xFFFFFFL)
+                        val displayBgArgb = ThemeColorMath.resolveCustomBackground(bgArgb, isDark)
+                        val labelColor = Color(ThemeColorMath.bestOnColor(displayBgArgb))
                         Surface(
                             onClick = { onUpdateConfig(config.copy(backgroundArgb = bgArgb)) },
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(bgArgb),
+                            color = Color(displayBgArgb),
                             border = BorderStroke(
                                 if (selected) 2.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.25f)
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
                             ),
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
@@ -463,7 +587,7 @@ private fun CustomThemeEditorCard(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = Color.White,
+                                color = labelColor,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             )
                         }
@@ -592,7 +716,8 @@ private fun ColorHueEditor(
                         .background(Color(swatch))
                         .border(
                             if (selected) 2.5.dp else 1.dp,
-                            if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.2f),
+                            if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
                             CircleShape
                         )
                         .clickable { onColorChange(swatch) }

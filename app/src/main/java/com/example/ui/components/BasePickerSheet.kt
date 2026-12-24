@@ -1,13 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
@@ -44,14 +42,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.BaseConverter
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private val PICKER_PRESET_BASES = listOf(2, 6, 8, 10, 12, 16, 36)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BasePickerSheet(
     title: String,
@@ -60,135 +62,175 @@ fun BasePickerSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var sliderBase by remember(currentBase) { mutableIntStateOf(currentBase) }
+    var pendingBase by remember(currentBase) { mutableIntStateOf(currentBase) }
     val extendedColors = LocalRadixColors.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp, bottom = 6.dp)
+                    .width(34.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
-            // Live Slider & Stepper card for selecting ANY base 2..36
+            // Cohesive Slider + Standard Bases block with ONE shared confirm button
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
                 border = BorderStroke(1.dp, extendedColors.cardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.custom_base_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "Base $sliderBase • ${BaseConverter.baseName(sliderBase)}",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "Base $pendingBase • ${BaseConverter.baseName(pendingBase)}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = stringResource(
                                     R.string.digit_range_hint,
-                                    BaseConverter.validDigitsHint(sliderBase)
+                                    BaseConverter.validDigitsHint(pendingBase)
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        FilledTonalIconButton(
+                            onClick = {
+                                if (pendingBase > BaseConverter.MIN_BASE) {
+                                    pendingBase--
+                                }
+                            },
+                            enabled = pendingBase > BaseConverter.MIN_BASE,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("base_stepper_minus")
                         ) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    if (sliderBase > BaseConverter.MIN_BASE) {
-                                        sliderBase--
-                                    }
-                                },
-                                enabled = sliderBase > BaseConverter.MIN_BASE,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("base_stepper_minus")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Remove,
-                                    contentDescription = "Decrease base"
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Remove,
+                                contentDescription = "Decrease base",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
 
-                            FilledTonalIconButton(
-                                onClick = {
-                                    if (sliderBase < BaseConverter.MAX_BASE) {
-                                        sliderBase++
-                                    }
-                                },
-                                enabled = sliderBase < BaseConverter.MAX_BASE,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("base_stepper_plus")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Increase base"
-                                )
-                            }
+                        FilledTonalIconButton(
+                            onClick = {
+                                if (pendingBase < BaseConverter.MAX_BASE) {
+                                    pendingBase++
+                                }
+                            },
+                            enabled = pendingBase < BaseConverter.MAX_BASE,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("base_stepper_plus")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Increase base",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
 
                     Slider(
-                        value = sliderBase.toFloat(),
-                        onValueChange = { sliderBase = it.roundToInt().coerceIn(2, 36) },
+                        value = pendingBase.toFloat(),
+                        onValueChange = { pendingBase = it.roundToInt().coerceIn(2, 36) },
                         valueRange = BaseConverter.MIN_BASE.toFloat()..BaseConverter.MAX_BASE.toFloat(),
                         steps = BaseConverter.MAX_BASE - BaseConverter.MIN_BASE - 1,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(30.dp)
                             .testTag("base_slider")
                     )
 
+                    // Standard Presets synced with pendingBase (slides smoothly when slider moves!)
+                    SlidingSegmentedBar(
+                        itemCount = PICKER_PRESET_BASES.size,
+                        selectedIndex = PICKER_PRESET_BASES.indexOf(pendingBase),
+                        onSelect = { idx -> pendingBase = PICKER_PRESET_BASES[idx] },
+                        height = 44.dp,
+                        cornerRadius = 11.dp,
+                        innerPadding = 3.dp,
+                        trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        indicatorColor = MaterialTheme.colorScheme.primary,
+                        indicatorElevation = 2.dp,
+                        dividerColor = extendedColors.cardBorder.copy(alpha = 0.55f),
+                        enforceMinTouchTarget = false,
+                        itemTestTag = { idx -> "preset_base_${PICKER_PRESET_BASES[idx]}" },
+                        itemContent = { idx, _, contentColor ->
+                            val base = PICKER_PRESET_BASES[idx]
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = base.toString(),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 13.sp,
+                                    color = contentColor
+                                )
+                                Text(
+                                    text = BaseConverter.baseShortTag(base),
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    color = contentColor.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    )
+
+                    // Shared Confirm Button for both slider & standard bases
                     Surface(
-                        onClick = { onSelectBase(sliderBase) },
-                        shape = RoundedCornerShape(12.dp),
+                        onClick = { onSelectBase(pendingBase) },
+                        shape = RoundedCornerShape(11.dp),
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
+                            .height(42.dp)
                             .testTag("apply_custom_base_button")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = "Use Base $sliderBase",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                text = "Use Base $pendingBase",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                         }
@@ -196,94 +238,46 @@ fun BasePickerSheet(
                 }
             }
 
-            // Standard Presets
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.presets_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BaseConverter.STANDARD_BASES.forEach { base ->
-                        val selected = base == currentBase
-                        Surface(
-                            onClick = { onSelectBase(base) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-                            ),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("preset_base_$base")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = base.toString(),
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                                Text(
-                                    text = BaseConverter.baseName(base),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Direct All Bases 2-36 Grid
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Direct All Bases 2-36 Grid (7 columns x 5 rows — instant apply on tap!)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = stringResource(R.string.all_bases_label),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                val allBases = (BaseConverter.MIN_BASE..BaseConverter.MAX_BASE).toList()
-                val rows = allBases.chunked(5)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val rows = (BaseConverter.MIN_BASE..BaseConverter.MAX_BASE).toList().chunked(7)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     rows.forEach { rowBases ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             rowBases.forEach { base ->
-                                val selected = base == currentBase
+                                val selected = base == pendingBase
+                                val bgColor by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    animationSpec = tween(durationMillis = 140),
+                                    label = "gridBaseBg_$base"
+                                )
+                                val textColor by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    animationSpec = tween(durationMillis = 140),
+                                    label = "gridBaseText_$base"
+                                )
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                            }
-                                        )
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(bgColor)
                                         .clickable { onSelectBase(base) }
                                         .testTag("grid_base_$base"),
                                     contentAlignment = Alignment.Center
@@ -291,17 +285,14 @@ fun BasePickerSheet(
                                     Text(
                                         text = base.toString(),
                                         fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                                         textAlign = TextAlign.Center,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
+                                        color = textColor
                                     )
                                 }
                             }
-                            repeat(5 - rowBases.size) {
+                            repeat(7 - rowBases.size) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }

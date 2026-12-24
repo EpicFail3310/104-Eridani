@@ -36,6 +36,7 @@ data class RadixUiState(
     val sourceBase: Int = 10,
     val targetBase: Int = 6,
     val inputText: String = "",
+    val cursorIndex: Int = 0,
     val targetResultText: String = "",
     val displayedOutputText: String = "",
     val displayedEridianMask: List<Boolean> = emptyList(),
@@ -114,29 +115,55 @@ class DesktopRadixController(
         if (current.inputText.length >= maxLen) return
 
         val stateNow = _uiState.value
-        val nextInput = stateNow.inputText + resolved.uppercaseChar()
+        val cursor = stateNow.cursorIndex.coerceIn(0, stateNow.inputText.length)
+        val ch = resolved.uppercaseChar()
+        val nextInput = stateNow.inputText.substring(0, cursor) + ch + stateNow.inputText.substring(cursor)
         val (startFrom, startMask) = resolveStartForInputChange(stateNow, nextInput)
         updateConversion(
             newInput = nextInput,
             sourceBase = stateNow.sourceBase,
             targetBase = stateNow.targetBase,
             startFrom = startFrom,
-            startEridianMask = startMask
+            startEridianMask = startMask,
+            newCursorIndex = cursor + 1
         )
     }
 
     fun onBackspace() {
         val current = _uiState.value
         if (current.inputText.isEmpty()) return
-        val nextInput = current.inputText.dropLast(1)
+        val cursor = current.cursorIndex.coerceIn(0, current.inputText.length)
+        if (cursor <= 0) return
+        val nextInput = current.inputText.substring(0, cursor - 1) + current.inputText.substring(cursor)
         val (startFrom, startMask) = resolveStartForInputChange(current, nextInput)
         updateConversion(
             newInput = nextInput,
             sourceBase = current.sourceBase,
             targetBase = current.targetBase,
             startFrom = startFrom,
-            startEridianMask = startMask
+            startEridianMask = startMask,
+            newCursorIndex = cursor - 1
         )
+    }
+
+    fun onSetCursorIndex(index: Int) {
+        _uiState.update {
+            it.copy(cursorIndex = index.coerceIn(0, it.inputText.length))
+        }
+    }
+
+    fun onMoveCursorLeft() {
+        _uiState.update {
+            val cur = it.cursorIndex.coerceIn(0, it.inputText.length)
+            it.copy(cursorIndex = (cur - 1).coerceAtLeast(0))
+        }
+    }
+
+    fun onMoveCursorRight() {
+        _uiState.update {
+            val cur = it.cursorIndex.coerceIn(0, it.inputText.length)
+            it.copy(cursorIndex = (cur + 1).coerceAtMost(it.inputText.length))
+        }
     }
 
     fun onClear() {
@@ -144,6 +171,7 @@ class DesktopRadixController(
         _uiState.update {
             it.copy(
                 inputText = "",
+                cursorIndex = 0,
                 targetResultText = "",
                 displayedOutputText = "",
                 displayedEridianMask = emptyList(),
@@ -169,17 +197,31 @@ class DesktopRadixController(
         }
         val sanitizedAll = senaryResult?.digits
             ?: BaseConverter.sanitizeForBase(trimmed, current.sourceBase)
-        val sanitized = sanitizedAll.take(maxLen)
 
-        if (sanitized.isEmpty()) {
-            _uiState.update {
-                it.copy(statusNotice = "No valid Base ${current.sourceBase} digits in clipboard")
+        val cursor = current.cursorIndex.coerceIn(0, current.inputText.length)
+        val insertInMiddle = current.inputText.isNotEmpty() && cursor < current.inputText.length
+        val available = if (insertInMiddle) (maxLen - current.inputText.length).coerceAtLeast(0) else maxLen
+        val sanitizedChunk = sanitizedAll.take(available)
+
+        if (sanitizedAll.isEmpty() || (insertInMiddle && sanitizedChunk.isEmpty())) {
+            val msg = if (sanitizedAll.isEmpty()) {
+                "No valid Base ${current.sourceBase} digits in clipboard"
+            } else {
+                "Base ${current.sourceBase} input limit reached ($maxLen digits)"
             }
+            _uiState.update { it.copy(statusNotice = msg) }
             return
         }
 
+        val combined = if (insertInMiddle) {
+            current.inputText.substring(0, cursor) + sanitizedChunk + current.inputText.substring(cursor)
+        } else {
+            sanitizedChunk
+        }
+        val nextCursor = if (insertInMiddle) cursor + sanitizedChunk.length else combined.length
+
         val notice = when {
-            sanitizedAll.length > maxLen ->
+            sanitizedAll.length > available ->
                 "Trimmed input to Base ${current.sourceBase} limit ($maxLen digits)"
             senaryResult != null ->
                 if (senaryResult.hadInvalidChars) {
@@ -187,7 +229,7 @@ class DesktopRadixController(
                 } else {
                     null
                 }
-            sanitized.length < trimmed.length ->
+            sanitizedAll.length < trimmed.length ->
                 "Filtered invalid characters for Base ${current.sourceBase}"
             else -> null
         }
@@ -205,14 +247,15 @@ class DesktopRadixController(
             current
         }
 
-        val (startFrom, startMask) = resolveStartForInputChange(stateForStart, sanitized)
+        val (startFrom, startMask) = resolveStartForInputChange(stateForStart, combined)
         updateConversion(
-            newInput = sanitized,
+            newInput = combined,
             sourceBase = current.sourceBase,
             targetBase = current.targetBase,
             startFrom = startFrom,
             startEridianMask = startMask,
-            notice = notice
+            notice = notice,
+            newCursorIndex = nextCursor
         )
     }
 
@@ -519,15 +562,19 @@ class DesktopRadixController(
         targetBase: Int,
         startFrom: String,
         startEridianMask: List<Boolean> = emptyList(),
-        notice: String? = null
+        notice: String? = null,
+        newCursorIndex: Int? = null
     ) {
         val result = BaseConverter.convert(newInput, sourceBase, targetBase)
+        val resolvedCursor = (newCursorIndex ?: result.inputNormalized.length)
+            .coerceIn(0, result.inputNormalized.length)
 
         _uiState.update {
             it.copy(
                 sourceBase = sourceBase,
                 targetBase = targetBase,
                 inputText = result.inputNormalized,
+                cursorIndex = resolvedCursor,
                 targetResultText = result.targetText,
                 decimalEquivalent = result.decimalText,
                 statusNotice = notice

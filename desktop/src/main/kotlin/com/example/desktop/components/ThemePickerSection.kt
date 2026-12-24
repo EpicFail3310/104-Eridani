@@ -360,20 +360,23 @@ private fun CustomThemeEditorCard(
                 ) {
                     CustomThemeConfig.BACKGROUND_PRESETS.forEach { (label, bgArgb) ->
                         val selected = (config.backgroundArgb and 0xFFFFFFL) == (bgArgb and 0xFFFFFFL)
+                        val displayBgArgb = ThemeColorMath.resolveCustomBackground(bgArgb, isDark)
+                        val labelColor = Color(ThemeColorMath.bestOnColor(displayBgArgb))
                         Surface(
                             onClick = { onUpdateConfig(config.copy(backgroundArgb = bgArgb)) },
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(bgArgb),
+                            color = Color(displayBgArgb),
                             border = BorderStroke(
                                 if (selected) 2.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.25f)
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
                             )
                         ) {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = Color.White,
+                                color = labelColor,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             )
                         }
@@ -496,7 +499,8 @@ private fun ColorHueEditor(
                         .background(Color(swatch))
                         .border(
                             if (selected) 2.5.dp else 1.dp,
-                            if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.2f),
+                            if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
                             CircleShape
                         )
                         .clickable { onColorChange(swatch) }

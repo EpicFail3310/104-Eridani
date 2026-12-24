@@ -206,4 +206,92 @@ class BaseCalculatorEngineTest {
         assertEquals("1.0√", BaseCalculatorEngine.appendSqrt("1."))
         assertEquals("√100", BaseCalculatorEngine.sanitizeExpressionForBase("√100", 6).first)
     }
+
+    @Test
+    fun `parses superscript power and indexed root display segments`() {
+        val pow = BaseCalculatorEngine.parseDisplaySegments("2^3", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Power("2", "3")), pow)
+
+        val partialPow = BaseCalculatorEngine.parseDisplaySegments("2^", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Power("2", "")), partialPow)
+
+        val groupedPow = BaseCalculatorEngine.parseDisplaySegments("2^(3+1)", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Power("2", "3+1")), groupedPow)
+
+        val powFrac = BaseCalculatorEngine.parseDisplaySegments("2^3/4", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Fraction("2^3", "4")), powFrac)
+
+        val sqrt = BaseCalculatorEngine.parseDisplaySegments("√9", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Root(null, "9")), sqrt)
+
+        val cbrt = BaseCalculatorEngine.parseDisplaySegments("∛27", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Root("3", "27")), cbrt)
+
+        val fourthRoot = BaseCalculatorEngine.parseDisplaySegments("⁴√16", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Root("4", "16")), fourthRoot)
+
+        val partialRoot = BaseCalculatorEngine.parseDisplaySegments("³√", 10)
+        assertEquals(listOf(com.example.domain.ExprSegment.Root("3", "")), partialRoot)
+    }
+
+    @Test
+    fun `evaluates indexed roots, scientific functions, constants, factorial, and bitwise ops`() {
+        assertEquals("3", (BaseCalculatorEngine.evaluate("∛27", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("-3", (BaseCalculatorEngine.evaluate("∛-27", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("2", (BaseCalculatorEngine.evaluate("⁴√16", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("2", (BaseCalculatorEngine.evaluate("⁵√32", 10) as CalcEvalResult.Success).formattedQuotient)
+
+        assertEquals("0", (BaseCalculatorEngine.evaluate("sin(0)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("1", (BaseCalculatorEngine.evaluate("sin(90)", 10, useDegrees = true) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("1", (BaseCalculatorEngine.evaluate("cos(0)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("0", (BaseCalculatorEngine.evaluate("ln(1)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("2", (BaseCalculatorEngine.evaluate("log(100)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("3", (BaseCalculatorEngine.evaluate("log2(8)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("5", (BaseCalculatorEngine.evaluate("abs(-5)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("3", (BaseCalculatorEngine.evaluate("floor(3.9)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("4", (BaseCalculatorEngine.evaluate("ceil(3.1)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("120", (BaseCalculatorEngine.evaluate("5!", 10) as CalcEvalResult.Success).formattedQuotient)
+
+        val pi = BaseCalculatorEngine.evaluate("π", 10) as CalcEvalResult.Success
+        assertTrue(pi.isIrrational)
+        assertTrue(pi.formattedRadix.startsWith("3.14159265"))
+
+        // Bitwise operators
+        assertEquals("10", (BaseCalculatorEngine.evaluate("12&10", 16) as CalcEvalResult.Success).formattedQuotient) // 0x12 & 0x10 = 0x10
+        assertEquals("16", (BaseCalculatorEngine.evaluate("12|4", 16) as CalcEvalResult.Success).formattedQuotient) // 0x12 | 0x04 = 0x16
+        assertEquals("6", (BaseCalculatorEngine.evaluate("10⊕12", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("1010", (BaseCalculatorEngine.evaluate("101≪1", 2) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("10", (BaseCalculatorEngine.evaluate("101≫1", 2) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("-6", (BaseCalculatorEngine.evaluate("~(5)", 10) as CalcEvalResult.Success).formattedQuotient)
+    }
+
+    @Test
+    fun `parses editable segments with exact source indices and steps cursor over tokens`() {
+        val expr = "3/5+2^3+⁴√16"
+        val segs = BaseCalculatorEngine.parseEditableSegments(expr, 10)
+        assertEquals(5, segs.size)
+
+        val frac = segs[0] as com.example.domain.EditableSegment.Fraction
+        assertEquals("3", expr.substring(frac.numStart, frac.numEnd))
+        assertEquals("5", expr.substring(frac.denStart, frac.denEnd))
+        assertEquals('/', expr[frac.slashIndex])
+
+        val pow = segs[2] as com.example.domain.EditableSegment.Power
+        assertEquals("2", expr.substring(pow.baseStart, pow.baseEnd))
+        assertEquals("3", expr.substring(pow.expStart, pow.expEnd))
+        assertEquals('^', expr[pow.caretIndex])
+
+        val root = segs[4] as com.example.domain.EditableSegment.Root
+        assertEquals("4", root.index)
+        assertEquals("16", expr.substring(root.radicandStart, root.radicandEnd))
+        assertEquals('√', expr[root.prefixEnd - 1])
+
+        // Cursor stepping skips inside sin( and ⁴√ prefixes
+        val fnExpr = "sin(90)+⁴√16"
+        assertEquals(4, BaseCalculatorEngine.stepCursorRight(fnExpr, 0))
+        assertEquals(0, BaseCalculatorEngine.stepCursorLeft(fnExpr, 4))
+        assertEquals(10, BaseCalculatorEngine.stepCursorRight(fnExpr, 8))
+        assertEquals(8, BaseCalculatorEngine.stepCursorLeft(fnExpr, 10))
+    }
 }
+

@@ -258,13 +258,26 @@ private data class PresetChipItem(
 private fun PresetChipGroup(items: List<PresetChipItem>, borderColor: Color) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth >= 290.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items.forEach { item ->
-                    PresetChip(item.label, item.selected, item.onClick, borderColor, Modifier.weight(1f))
-                }
+            SlidingSegmentedBar(
+                itemCount = items.size,
+                selectedIndex = items.indexOfFirst { it.selected },
+                onSelect = { idx -> items[idx].onClick() },
+                height = 40.dp,
+                cornerRadius = 12.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                indicatorElevation = 1.5.dp,
+                dividerColor = borderColor.copy(alpha = 0.45f)
+            ) { idx, isSelected, contentColor ->
+                Text(
+                    text = items[idx].label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = contentColor
+                )
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -309,6 +309,15 @@ class RadixViewModelTest {
         assertFalse(vm.uiState.value.useDynamicColor)
         assertFalse(prefs.getUseDynamicColor())
 
+        vm.onSelectThemePreset(com.example.domain.AppThemePreset.INTERSTELLAR)
+        assertEquals(com.example.domain.AppThemePreset.INTERSTELLAR, vm.uiState.value.themePreset)
+        assertFalse(vm.uiState.value.useDynamicColor)
+
+        vm.onSelectDynamicColor()
+        assertTrue(vm.uiState.value.useDynamicColor)
+        assertTrue(prefs.getUseDynamicColor())
+        assertEquals(com.example.domain.AppThemePreset.DEFAULT, vm.uiState.value.themePreset)
+
         vm.onDismissSettings()
         assertFalse(vm.uiState.value.showSettings)
     }
@@ -592,5 +601,42 @@ class RadixViewModelTest {
         assertFalse(vm.uiState.value.isMorphing)
         assertTrue(vm.uiState.value.displayedEridianMask.all { !it })
     }
+
+    @Test
+    fun `mid-input cursor supports inserting, deleting, pasting, and arrow stepping`() = runTest {
+        val vm = RadixViewModel(InMemoryRadixPreferences(source = 10, target = 16))
+        vm.onPaste("1234")
+        advanceUntilIdle()
+        assertEquals(4, vm.uiState.value.cursorIndex)
+
+        // Move cursor left twice to between 2 and 3, then insert '9'
+        vm.onMoveCursorLeft()
+        vm.onMoveCursorLeft()
+        assertEquals(2, vm.uiState.value.cursorIndex)
+
+        vm.onDigitTap('9')
+        advanceUntilIdle()
+        assertEquals("12934", vm.uiState.value.inputText)
+        assertEquals(3, vm.uiState.value.cursorIndex)
+
+        // Backspace removes '9' at cursor
+        vm.onBackspace()
+        advanceUntilIdle()
+        assertEquals("1234", vm.uiState.value.inputText)
+        assertEquals(2, vm.uiState.value.cursorIndex)
+
+        // Paste in the middle inserts at cursor rather than overwriting everything
+        vm.onPaste("00")
+        advanceUntilIdle()
+        assertEquals("120034", vm.uiState.value.inputText)
+        assertEquals(4, vm.uiState.value.cursorIndex)
+
+        // Moving right clamps at end and left clamps at 0
+        vm.onSetCursorIndex(99)
+        assertEquals(6, vm.uiState.value.cursorIndex)
+        vm.onSetCursorIndex(-5)
+        assertEquals(0, vm.uiState.value.cursorIndex)
+    }
 }
+
 

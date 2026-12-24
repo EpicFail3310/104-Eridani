@@ -36,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import com.example.domain.CustomThemeConfig
 import com.example.domain.DelayPreset
 import com.example.domain.MorphSpeedConfig
 import com.example.domain.SpeedPreset
+import com.example.ui.components.SlidingSegmentedBar
 import com.example.ui.components.SpeedSettingsSection
 import com.example.ui.components.ThemeModeSelectorCard
 import com.example.ui.components.ThemePresetGallery
@@ -78,7 +78,7 @@ fun SettingsScreen(
     speedConfig: MorphSpeedConfig,
     canReplay: Boolean,
     onSelectTab: (SettingsTab) -> Unit,
-    onToggleDynamicColor: () -> Unit,
+    onSelectDynamicColor: () -> Unit,
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectThemePreset: (AppThemePreset) -> Unit,
     onUpdateCustomTheme: (CustomThemeConfig) -> Unit,
@@ -217,15 +217,13 @@ fun SettingsScreen(
                                 ThemePresetGallery(
                                     selectedPreset = themePreset,
                                     effectiveDynamic = effectiveDynamic,
+                                    supportsDynamicColor = supportsDynamicColor,
                                     themeMode = themeMode,
                                     customConfig = customThemeConfig,
                                     onSelectPreset = onSelectThemePreset,
+                                    onSelectDynamicColor = onSelectDynamicColor,
                                     onUpdateCustomConfig = onUpdateCustomTheme,
                                     onResetCustomConfig = onResetCustomTheme
-                                )
-                                AppearanceSettingsSection(
-                                    useDynamicColor = effectiveDynamic,
-                                    onToggleDynamicColor = onToggleDynamicColor
                                 )
                             }
 
@@ -285,6 +283,7 @@ private fun SettingsTopTabBar(
     onSelectTab: (SettingsTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val extendedColors = LocalRadixColors.current
     val tabs = listOf(
         Triple(
             SettingsTab.APPEARANCE,
@@ -298,82 +297,48 @@ private fun SettingsTopTabBar(
         )
     )
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        tabs.forEach { (tab, labelRes, icons) ->
-            val selected = selectedTab == tab
-            val label = stringResource(labelRes)
-            val icon = if (selected) icons.first else icons.second
-            SettingsTopTabPill(
-                label = label,
-                icon = icon,
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("settings_tab_${tab.name.lowercase()}")
-            )
+    SlidingSegmentedBar(
+        itemCount = tabs.size,
+        selectedIndex = tabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
+        onSelect = { idx -> onSelectTab(tabs[idx].first) },
+        height = 44.dp,
+        cornerRadius = 13.dp,
+        innerPadding = 3.dp,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        indicatorElevation = 1.5.dp,
+        dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+        showDividers = false,
+        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        enforceMinTouchTarget = false,
+        itemTestTag = { idx -> "settings_tab_${tabs[idx].first.name.lowercase()}" },
+        modifier = modifier,
+        itemContent = { idx, isSelected, contentColor ->
+            val (_, labelRes, icons) = tabs[idx]
+            val icon = if (isSelected) icons.first else icons.second
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else contentColor
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun SettingsTopTabPill(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val extendedColors = LocalRadixColors.current
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-    }
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = containerColor,
-        border = BorderStroke(
-            1.dp,
-            if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-        ),
-        modifier = modifier.minimumInteractiveComponentSize()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = if (selected) MaterialTheme.colorScheme.primary else contentColor
-            )
-            Spacer(modifier = Modifier.size(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    )
 }
 
 @Composable
@@ -393,128 +358,5 @@ private fun SettingsSectionHeader(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-@Composable
-private fun AppearanceSettingsSection(
-    useDynamicColor: Boolean,
-    onToggleDynamicColor: () -> Unit
-) {
-    val extendedColors = LocalRadixColors.current
-    val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val effectiveDynamic = useDynamicColor && supportsDynamicColor
-
-    Surface(
-        onClick = {
-            if (supportsDynamicColor) onToggleDynamicColor()
-        },
-        enabled = supportsDynamicColor,
-        shape = RoundedCornerShape(16.dp),
-        color = if (effectiveDynamic) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        },
-        border = BorderStroke(
-            1.dp,
-            if (effectiveDynamic) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            } else {
-                extendedColors.cardBorder
-            }
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .testTag("dynamic_color_toggle")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Palette,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.dynamic_color_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = if (supportsDynamicColor) {
-                        stringResource(R.string.dynamic_color_subtitle)
-                    } else {
-                        stringResource(R.string.dynamic_color_unsupported)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Row(
-                    modifier = Modifier.padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.primary,
-                        extendedColors.cardBorder
-                    ).forEach { swatch ->
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(swatch)
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                                    CircleShape
-                                )
-                        )
-                    }
-                    Text(
-                        text = stringResource(
-                            if (effectiveDynamic) {
-                                R.string.theme_preview_device
-                            } else {
-                                R.string.theme_preview_original
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
-                }
-            }
-
-            Switch(
-                checked = effectiveDynamic,
-                onCheckedChange = {
-                    if (supportsDynamicColor) onToggleDynamicColor()
-                },
-                enabled = supportsDynamicColor
-            )
-        }
     }
 }

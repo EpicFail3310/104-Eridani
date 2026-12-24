@@ -61,60 +61,71 @@ fun RadixKeypad(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (sourceBase == 6) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PageTogglePill(
-                    label = "0–5",
-                    selected = !isSourceEridianInput,
-                    onClick = { onSelectSourceEridianInput(false) },
-                    modifier = Modifier.weight(1f)
-                )
-                PageTogglePill(
-                    label = "Eridian",
-                    selected = isSourceEridianInput,
-                    onClick = { onSelectSourceEridianInput(true) },
-                    modifier = Modifier.weight(1f)
+            val labels = listOf("0–5", "Eridian")
+            SlidingSegmentedBar(
+                itemCount = 2,
+                selectedIndex = if (isSourceEridianInput) 1 else 0,
+                onSelect = { idx -> onSelectSourceEridianInput(idx == 1) },
+                height = 38.dp,
+                cornerRadius = 11.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                indicatorElevation = 1.dp,
+                showDividers = false,
+                selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ) { idx, isSelected, contentColor ->
+                Text(
+                    text = labels[idx],
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = contentColor
                 )
             }
         } else if (sourceBase > 16) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PageTogglePill(
-                    label = "0–9",
-                    selected = page == KeypadPage.DIGITS,
-                    onClick = {
-                        page = KeypadPage.DIGITS
-                        if (isQwertyBase36) onSetQwertyBase36(false)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                PageTogglePill(
-                    label = "A–Z",
-                    selected = page == KeypadPage.LETTERS,
-                    onClick = {
-                        page = KeypadPage.LETTERS
-                        if (isQwertyBase36) onSetQwertyBase36(false)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+            val pages = buildList {
+                add(KeypadPage.DIGITS to "0–9")
+                add(KeypadPage.LETTERS to "A–Z")
                 if (sourceBase == BaseConverter.MAX_BASE) {
-                    PageTogglePill(
-                        label = "QWERTY",
-                        selected = page == KeypadPage.QWERTY,
-                        onClick = {
-                            page = KeypadPage.QWERTY
-                            if (!isQwertyBase36) onSetQwertyBase36(true)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                    add(KeypadPage.QWERTY to "QWERTY")
                 }
+            }
+            SlidingSegmentedBar(
+                itemCount = pages.size,
+                selectedIndex = pages.indexOfFirst { it.first == page }.coerceAtLeast(0),
+                onSelect = { idx ->
+                    val chosen = pages[idx].first
+                    page = chosen
+                    val wantQwerty = chosen == KeypadPage.QWERTY
+                    if (isQwertyBase36 != wantQwerty) onSetQwertyBase36(wantQwerty)
+                },
+                height = 38.dp,
+                cornerRadius = 11.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                indicatorElevation = 1.dp,
+                dividerColor = LocalRadixColors.current.cardBorder.copy(alpha = 0.7f),
+                showDividers = true,
+                selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            ) { idx, isSelected, contentColor ->
+                Text(
+                    text = pages[idx].second,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = contentColor
+                )
             }
         } else if (sourceBase > 10) {
             Row(
@@ -147,14 +158,14 @@ fun RadixKeypad(
                                 onClick = { onDigitTap(ch) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(64.dp)
+                                    .height(52.dp)
                             )
                         }
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ActionKey(
                         label = "Clear",
@@ -162,13 +173,13 @@ fun RadixKeypad(
                         isDestructive = true,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(46.dp)
                     )
                     BackspaceKey(
                         onClick = onBackspace,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(46.dp)
                     )
                 }
             }
@@ -213,7 +224,7 @@ fun RadixKeypad(
                 ).forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         row.forEach { ch ->
                             DigitKey(
@@ -222,7 +233,7 @@ fun RadixKeypad(
                                 onClick = { onDigitTap(ch) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(54.dp)
+                                    .height(46.dp)
                             )
                         }
                     }
@@ -230,7 +241,7 @@ fun RadixKeypad(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ActionKey(
                         label = "Clear",
@@ -238,7 +249,7 @@ fun RadixKeypad(
                         isDestructive = true,
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(46.dp)
                     )
                     DigitKey(
                         label = "0",
@@ -246,13 +257,13 @@ fun RadixKeypad(
                         onClick = { onDigitTap('0') },
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(46.dp)
                     )
                     BackspaceKey(
                         onClick = onBackspace,
                         modifier = Modifier
                             .weight(1f)
-                            .height(54.dp)
+                            .height(46.dp)
                     )
                 }
             }

@@ -64,4 +64,23 @@ class AppColorThemeTest {
         assertEquals(0xFFF9F9FFL, light.background)
         assertEquals(0xFF495D92L, light.primary)
     }
+
+    @Test
+    fun `custom background presets resolve distinct light and dark colors with high contrast`() {
+        val lightValues = CustomThemeConfig.BACKGROUND_PRESETS.map { (_, rawBg) ->
+            val darkBg = ThemeColorMath.resolveCustomBackground(rawBg, isDark = true)
+            val lightBg = ThemeColorMath.resolveCustomBackground(rawBg, isDark = false)
+
+            assertTrue(ThemeColorMath.relativeLuminance(darkBg) < 0.05)
+            assertTrue(lightBg != darkBg)
+            assertTrue(ThemeColorMath.relativeLuminance(lightBg) > 0.7)
+
+            val onLight = ThemeColorMath.bestOnColor(lightBg)
+            val onDark = ThemeColorMath.bestOnColor(darkBg)
+            assertTrue(ThemeColorMath.contrastRatio(lightBg, onLight) >= 4.5)
+            assertTrue(ThemeColorMath.contrastRatio(darkBg, onDark) >= 4.5)
+            lightBg
+        }
+        assertEquals(CustomThemeConfig.BACKGROUND_PRESETS.size, lightValues.toSet().size)
+    }
 }

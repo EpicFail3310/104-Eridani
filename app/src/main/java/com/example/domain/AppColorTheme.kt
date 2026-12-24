@@ -229,24 +229,18 @@ object ThemeColorMath {
     fun buildCustomPalette(config: CustomThemeConfig, isDark: Boolean): ThemePaletteTokens {
         val pHsl = rgbToHsl(normalizeOpaque(config.primaryArgb))
         val aHsl = rgbToHsl(normalizeOpaque(config.accentArgb))
-        val bHsl = rgbToHsl(normalizeOpaque(config.backgroundArgb))
+        val effectiveBg = resolveCustomBackground(config.backgroundArgb, isDark)
 
         val effectivePrimary = if (isDark) {
-            hslToArgb(pHsl[0], pHsl[1].coerceIn(0.25f, 0.95f), pHsl[2].coerceIn(0.62f, 0.80f))
+            hslToArgb(pHsl[0], pHsl[1].coerceIn(0.28f, 0.94f), pHsl[2].coerceIn(0.62f, 0.79f))
         } else {
-            hslToArgb(pHsl[0], pHsl[1].coerceIn(0.30f, 0.88f), pHsl[2].coerceIn(0.28f, 0.44f))
+            hslToArgb(pHsl[0], pHsl[1].coerceIn(0.40f, 0.88f), pHsl[2].coerceIn(0.28f, 0.41f))
         }
 
         val effectiveAccent = if (isDark) {
-            hslToArgb(aHsl[0], aHsl[1].coerceIn(0.25f, 0.95f), aHsl[2].coerceIn(0.64f, 0.82f))
+            hslToArgb(aHsl[0], aHsl[1].coerceIn(0.28f, 0.94f), aHsl[2].coerceIn(0.64f, 0.81f))
         } else {
-            hslToArgb(aHsl[0], aHsl[1].coerceIn(0.30f, 0.88f), aHsl[2].coerceIn(0.30f, 0.46f))
-        }
-
-        val effectiveBg = if (isDark) {
-            hslToArgb(bHsl[0], bHsl[1].coerceIn(0f, 0.42f), bHsl[2].coerceIn(0.03f, 0.11f))
-        } else {
-            hslToArgb(bHsl[0], bHsl[1].coerceIn(0f, 0.25f), 0.97f)
+            hslToArgb(aHsl[0], aHsl[1].coerceIn(0.40f, 0.88f), aHsl[2].coerceIn(0.30f, 0.43f))
         }
 
         return buildPaletteFromSeeds(
@@ -256,6 +250,30 @@ object ThemeColorMath {
             background = effectiveBg,
             isDark = isDark
         )
+    }
+
+    /**
+     * Resolves a user-chosen background seed into the exact background color rendered in Dark or Light mode.
+     * Used by both palette generation and the Appearance tab background tone swatches so light mode previews match reality.
+     */
+    fun resolveCustomBackground(rawBgArgb: Long, isDark: Boolean): Long {
+        val normalized = normalizeOpaque(rawBgArgb)
+        if (isDark) {
+            val bHsl = rgbToHsl(normalized)
+            return hslToArgb(bHsl[0], bHsl[1].coerceIn(0f, 0.42f), bHsl[2].coerceIn(0.03f, 0.11f))
+        }
+        return when (normalized and 0xFFFFFFL) {
+            0x111318L -> 0xFFEEF1F6L // Slate -> cool architectural mist
+            0x07080BL -> 0xFFF7F8FAL // Void -> crisp paper white
+            0x0D1322L -> 0xFFE9EFF8L // Midnight -> pale ice periwinkle
+            0x0E1714L -> 0xFFEBF3EFL // Forest -> soft sage mist
+            0x18120DL -> 0xFFF5EEE5L // Umber -> warm parchment sand
+            0x16101DL -> 0xFFF2ECF7L // Plum -> delicate lilac tint
+            else -> {
+                val bHsl = rgbToHsl(normalized)
+                hslToArgb(bHsl[0], bHsl[1].coerceIn(0f, 0.34f), 0.94f)
+            }
+        }
     }
 
     internal fun buildPaletteFromSeeds(
@@ -306,41 +324,42 @@ object ThemeColorMath {
             )
         } else {
             val white = 0xFFFFFFFFL
-            val black = 0xFF14161BL
+            val black = 0xFF13161CL
             val bg = normalizeOpaque(background)
-            val surface = blendArgb(bg, white, 0.55f)
-            val surfaceVariant = blendArgb(bg, primary, 0.11f)
+            // Elevated cards sit slightly brighter & crisper than the tinted backdrop
+            val surface = blendArgb(bg, white, 0.72f)
+            val surfaceVariant = blendArgb(blendArgb(bg, black, 0.06f), primary, 0.09f)
             val primaryContainer = blendArgb(white, primary, 0.20f)
-            val secondaryContainer = blendArgb(white, secondary, 0.18f)
+            val secondaryContainer = blendArgb(white, secondary, 0.19f)
             val tertiaryContainer = blendArgb(white, tertiary, 0.20f)
-            val onBg = blendArgb(black, primary, 0.08f)
-            val onSurfaceVar = blendArgb(bg, black, 0.68f)
-            val border = blendArgb(bg, black, 0.20f)
+            val onBg = blendArgb(black, primary, 0.10f)
+            val onSurfaceVar = blendArgb(bg, black, 0.72f)
+            val border = blendArgb(blendArgb(bg, black, 0.18f), primary, 0.12f)
             ThemePaletteTokens(
                 background = bg,
                 surface = surface,
                 surfaceVariant = surfaceVariant,
                 surfaceContainerLowest = white,
-                surfaceContainerLow = blendArgb(bg, black, 0.03f),
-                surfaceContainer = blendArgb(bg, black, 0.05f),
-                surfaceContainerHigh = blendArgb(bg, black, 0.08f),
-                surfaceContainerHighest = blendArgb(bg, black, 0.11f),
-                outline = blendArgb(bg, black, 0.48f),
+                surfaceContainerLow = blendArgb(bg, white, 0.45f),
+                surfaceContainer = bg,
+                surfaceContainerHigh = blendArgb(bg, black, 0.055f),
+                surfaceContainerHighest = blendArgb(bg, black, 0.095f),
+                outline = blendArgb(bg, black, 0.46f),
                 cardBorder = border,
                 onBackground = onBg,
                 onSurfaceVariant = onSurfaceVar,
                 primary = normalizeOpaque(primary),
                 onPrimary = bestOnColor(primary),
                 primaryContainer = primaryContainer,
-                onPrimaryContainer = bestOnColor(primaryContainer, darkInk = blendArgb(black, primary, 0.24f), lightInk = white),
+                onPrimaryContainer = bestOnColor(primaryContainer, darkInk = blendArgb(black, primary, 0.28f), lightInk = white),
                 secondary = normalizeOpaque(secondary),
                 onSecondary = bestOnColor(secondary),
                 secondaryContainer = secondaryContainer,
-                onSecondaryContainer = bestOnColor(secondaryContainer, darkInk = blendArgb(black, secondary, 0.22f), lightInk = white),
+                onSecondaryContainer = bestOnColor(secondaryContainer, darkInk = blendArgb(black, secondary, 0.24f), lightInk = white),
                 tertiary = normalizeOpaque(tertiary),
                 tertiaryContainer = tertiaryContainer,
-                morphGrey = blendArgb(bg, black, 0.34f),
-                activeMorphGrey = blendArgb(bg, black, 0.64f),
+                morphGrey = blendArgb(bg, black, 0.36f),
+                activeMorphGrey = blendArgb(bg, black, 0.66f),
                 lockedDigit = onBg
             )
         }
@@ -404,7 +423,7 @@ private val DEFAULT_LIGHT = ThemePaletteTokens(
     lockedDigit = 0xFF1A1B20L
 )
 
-// --- Project Hail Mary: Eridian Gold, Xenonite Slate & Astrophage Coral ---
+// --- Project Hail Mary: Eridian Gold, Xenonite Parchment & Astrophage Coral ---
 private val HAIL_MARY_DARK = ThemeColorMath.buildPaletteFromSeeds(
     primary = 0xFFF0B849L,
     secondary = 0xFFB8C4D4L,
@@ -413,10 +432,10 @@ private val HAIL_MARY_DARK = ThemeColorMath.buildPaletteFromSeeds(
     isDark = true
 )
 private val HAIL_MARY_LIGHT = ThemeColorMath.buildPaletteFromSeeds(
-    primary = 0xFF9E6B00L,
-    secondary = 0xFF596370L,
-    tertiary = 0xFFBF4D32L,
-    background = 0xFFFAF6EEL,
+    primary = 0xFF8F5C00L,
+    secondary = 0xFF4F5D6EL,
+    tertiary = 0xFFB54126L,
+    background = 0xFFF3EDE0L,
     isDark = false
 )
 
@@ -429,14 +448,14 @@ private val INTERSTELLAR_DARK = ThemeColorMath.buildPaletteFromSeeds(
     isDark = true
 )
 private val INTERSTELLAR_LIGHT = ThemeColorMath.buildPaletteFromSeeds(
-    primary = 0xFF9A5A0FL,
-    secondary = 0xFF47607EL,
-    tertiary = 0xFFC24D1BL,
-    background = 0xFFF8F4EDL,
+    primary = 0xFF8A4C06L,
+    secondary = 0xFF335578L,
+    tertiary = 0xFFBA4512L,
+    background = 0xFFF1ECE4L,
     isDark = false
 )
 
-// --- Outer Wilds: Timber Hearth Campfire Ember, Pine Twilight & Nomai Teal ---
+// --- Outer Wilds: Timber Hearth Campfire Ember, Pine Mist & Nomai Indigo ---
 private val OUTER_WILDS_DARK = ThemeColorMath.buildPaletteFromSeeds(
     primary = 0xFFFF8A4CL,
     secondary = 0xFF6CD4C5L,
@@ -445,10 +464,10 @@ private val OUTER_WILDS_DARK = ThemeColorMath.buildPaletteFromSeeds(
     isDark = true
 )
 private val OUTER_WILDS_LIGHT = ThemeColorMath.buildPaletteFromSeeds(
-    primary = 0xFFC04E18L,
-    secondary = 0xFF1D746AL,
-    tertiary = 0xFF6E4CB0L,
-    background = 0xFFF6F4EEL,
+    primary = 0xFFB54514L,
+    secondary = 0xFF17665DL,
+    tertiary = 0xFF5E3FA0L,
+    background = 0xFFECF2EEL,
     isDark = false
 )
 
@@ -461,10 +480,10 @@ private val DUNE_DARK = ThemeColorMath.buildPaletteFromSeeds(
     isDark = true
 )
 private val DUNE_LIGHT = ThemeColorMath.buildPaletteFromSeeds(
-    primary = 0xFF9A5218L,
-    secondary = 0xFF6E5B45L,
-    tertiary = 0xFF0D6EBDL,
-    background = 0xFFFAF2E5L,
+    primary = 0xFF8E4710L,
+    secondary = 0xFF64513CL,
+    tertiary = 0xFF0860A8L,
+    background = 0xFFF4E9D7L,
     isDark = false
 )
 
@@ -477,10 +496,10 @@ private val BLADE_RUNNER_DARK = ThemeColorMath.buildPaletteFromSeeds(
     isDark = true
 )
 private val BLADE_RUNNER_LIGHT = ThemeColorMath.buildPaletteFromSeeds(
-    primary = 0xFF007094L,
-    secondary = 0xFF4B5E78L,
-    tertiary = 0xFFBA2670L,
-    background = 0xFFF2F5FAL,
+    primary = 0xFF006485L,
+    secondary = 0xFF425670L,
+    tertiary = 0xFFB01E65L,
+    background = 0xFFE9EFF6L,
     isDark = false
 )
 
@@ -493,10 +512,10 @@ private val MASS_EFFECT_DARK = ThemeColorMath.buildPaletteFromSeeds(
     isDark = true
 )
 private val MASS_EFFECT_LIGHT = ThemeColorMath.buildPaletteFromSeeds(
-    primary = 0xFFB42E27L,
-    secondary = 0xFF425C73L,
-    tertiary = 0xFF0076B0L,
-    background = 0xFFF4F6FAL,
+    primary = 0xFFAC2620L,
+    secondary = 0xFF39536BL,
+    tertiary = 0xFF006AA3L,
+    background = 0xFFECEFF5L,
     isDark = false
 )
 
@@ -509,9 +528,9 @@ private val PORTAL_DARK = ThemeColorMath.buildPaletteFromSeeds(
     isDark = true
 )
 private val PORTAL_LIGHT = ThemeColorMath.buildPaletteFromSeeds(
-    primary = 0xFF0073C4L,
-    secondary = 0xFF536373L,
-    tertiary = 0xFFD45B00L,
-    background = 0xFFF5F8FCL,
+    primary = 0xFF0068B5L,
+    secondary = 0xFF495A6CL,
+    tertiary = 0xFFC75000L,
+    background = 0xFFEDF2F8L,
     isDark = false
 )

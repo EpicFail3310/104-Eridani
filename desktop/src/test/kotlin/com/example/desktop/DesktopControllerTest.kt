@@ -147,4 +147,77 @@ class DesktopControllerTest {
         assertEquals(CustomThemeConfig(), controller.uiState.value.customThemeConfig)
         assertEquals(CustomThemeConfig(), prefs.getCustomThemeConfig())
     }
+
+    @Test
+    fun `calculator supports custom nth root editing, cube root, fx ops, and Ans`() {
+        val calc = DesktopCalculatorController()
+
+        // Cube root
+        calc.onCubeRootTap()
+        calc.onDigitTap('2')
+        calc.onDigitTap('7')
+        assertEquals("3", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedQuotient)
+
+        // Custom nth root index editing (4th root of 16 = 2)
+        calc.onClear()
+        calc.onStartOrCommitNthRoot()
+        assertTrue(calc.uiState.value.isEditingRootIndex)
+        calc.onDigitTap('4')
+        calc.onStartOrCommitNthRoot()
+        assertEquals("⁴√", calc.uiState.value.expression)
+        calc.onDigitTap('1')
+        calc.onDigitTap('6')
+        assertEquals("2", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedQuotient)
+
+        // Save Ans and reuse with scientific mode in degrees (DEG is the default!)
+        calc.onEquals()
+        assertEquals("2", calc.uiState.value.lastAnswer)
+        assertTrue(calc.uiState.value.useDegrees)
+        calc.onClear()
+        calc.onToggleFx()
+        assertTrue(calc.uiState.value.isFxExpanded)
+        calc.onFunctionTap("sin")
+        calc.onDigitTap('9')
+        calc.onDigitTap('0')
+        calc.onParenthesisTap()
+        calc.onOperatorTap(CalcOperator.ADD)
+        calc.onAnsTap()
+        assertEquals("3", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedQuotient)
+
+        // Bitwise XOR works directly without switching sub-tabs
+        calc.onClear()
+        calc.onDigitTap('6')
+        calc.onOperatorTap(CalcOperator.BIT_XOR)
+        calc.onDigitTap('3')
+        assertEquals("5", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedQuotient)
+    }
+
+    @Test
+    fun `converter and calculator support mid-input cursor editing`() = runTest {
+        val converter = DesktopRadixController(
+            scope = backgroundScope,
+            prefs = InMemoryRadixPreferences(source = 10, target = 16)
+        )
+        converter.onPaste("13")
+        advanceUntilIdle()
+        converter.onMoveCursorLeft()
+        converter.onDigitTap('2')
+        advanceUntilIdle()
+        assertEquals("123", converter.uiState.value.inputText)
+        assertEquals(2, converter.uiState.value.cursorIndex)
+        converter.onBackspace()
+        advanceUntilIdle()
+        assertEquals("13", converter.uiState.value.inputText)
+
+        val calc = DesktopCalculatorController()
+        calc.onPaste("1+3")
+        calc.onSetCursorIndex(1)
+        calc.onDigitTap('0')
+        assertEquals("10+3", calc.uiState.value.expression)
+        assertEquals("13", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedQuotient)
+        calc.onBackspace()
+        assertEquals("1+3", calc.uiState.value.expression)
+        assertEquals("4", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedQuotient)
+    }
 }
+

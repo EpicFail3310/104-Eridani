@@ -3,8 +3,9 @@ package com.example.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -38,10 +40,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,14 +69,18 @@ import com.example.domain.CalcEvalResult
 import com.example.domain.CalcHistoryEntry
 import com.example.domain.CalcOperator
 import com.example.domain.DivisionDisplayMode
-import com.example.domain.ExprSegment
+import com.example.domain.EditableSegment
+import com.example.domain.FxTab
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.CalculatorOperatorBar
 import com.example.ui.components.EridianGlyph
 import com.example.ui.components.RadixKeypad
+import com.example.ui.components.SlidingSegmentedBar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
 import com.example.ui.theme.OxaniumFontFamily
+
+private val CALC_QUICK_BASES = listOf(2, 6, 8, 10, 12, 16, 36)
 
 @Composable
 fun BaseCalculatorWorkspace(
@@ -77,12 +94,28 @@ fun BaseCalculatorWorkspace(
     onDecimalPointTap: () -> Unit,
     onOperatorTap: (CalcOperator) -> Unit,
     onSqrtTap: () -> Unit,
+    onCubeRootTap: () -> Unit,
+    onStartOrCommitNthRoot: () -> Unit,
+    onQuickRootDegree: (Int) -> Unit,
+    onCancelRootIndex: () -> Unit,
+    onSquareTap: () -> Unit,
+    onCubeTap: () -> Unit,
+    onReciprocalTap: () -> Unit,
+    onNegateTap: () -> Unit,
+    onFunctionTap: (String) -> Unit,
+    onConstantTap: (Char) -> Unit,
+    onPostfixTap: (Char) -> Unit,
+    onAnsTap: () -> Unit,
+    onToggleFx: () -> Unit,
+    onSelectFxTab: (FxTab) -> Unit,
+    onToggleAngleMode: () -> Unit,
     onParenthesisTap: () -> Unit,
     onEqualsTap: () -> Unit,
     onBackspace: () -> Unit,
     onClear: () -> Unit,
     onPaste: () -> Unit,
     onCopy: () -> Unit,
+    onSetCursorIndex: (Int) -> Unit,
     onSelectDivisionMode: (DivisionDisplayMode) -> Unit,
     onSetEridianMode: (Boolean) -> Unit,
     onSetQwertyBase36: (Boolean) -> Unit,
@@ -92,20 +125,48 @@ fun BaseCalculatorWorkspace(
     headerContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val operatorBar: @Composable () -> Unit = {
+        CalculatorOperatorBar(
+            isFxExpanded = state.isFxExpanded,
+            selectedFxTab = state.selectedFxTab,
+            useDegrees = state.useDegrees,
+            isEditingRootIndex = state.isEditingRootIndex,
+            hasAnswer = state.lastAnswer.isNotEmpty(),
+            onToggleFx = onToggleFx,
+            onSelectFxTab = onSelectFxTab,
+            onToggleAngleMode = onToggleAngleMode,
+            onOperatorTap = onOperatorTap,
+            onSqrtTap = onSqrtTap,
+            onCubeRootTap = onCubeRootTap,
+            onNthRootTap = onStartOrCommitNthRoot,
+            onSquareTap = onSquareTap,
+            onCubeTap = onCubeTap,
+            onReciprocalTap = onReciprocalTap,
+            onNegateTap = onNegateTap,
+            onFunctionTap = onFunctionTap,
+            onConstantTap = onConstantTap,
+            onPostfixTap = onPostfixTap,
+            onAnsTap = onAnsTap,
+            onDecimalPointTap = onDecimalPointTap,
+            onParenthesisTap = onParenthesisTap,
+            onEqualsTap = onEqualsTap
+        )
+    }
+
     if (isWide) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .widthIn(max = 1080.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
                 modifier = Modifier
-                    .weight(1.1f)
+                    .weight(1.08f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 headerContent()
                 CalculatorCardsSection(
@@ -114,7 +175,11 @@ fun BaseCalculatorWorkspace(
                     onOpenBasePicker = onOpenBasePicker,
                     onPaste = onPaste,
                     onCopy = onCopy,
+                    onSetCursorIndex = onSetCursorIndex,
                     onSelectDivisionMode = onSelectDivisionMode,
+                    onQuickRootDegree = onQuickRootDegree,
+                    onCommitRootIndex = onStartOrCommitNthRoot,
+                    onCancelRootIndex = onCancelRootIndex,
                     onToggleHistory = onToggleHistory,
                     onUseHistoryEntry = onUseHistoryEntry,
                     onClearHistory = onClearHistory
@@ -123,17 +188,11 @@ fun BaseCalculatorWorkspace(
 
             Column(
                 modifier = Modifier
-                    .weight(0.9f)
+                    .weight(0.92f)
                     .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
             ) {
-                CalculatorOperatorBar(
-                    onOperatorTap = onOperatorTap,
-                    onSqrtTap = onSqrtTap,
-                    onDecimalPointTap = onDecimalPointTap,
-                    onParenthesisTap = onParenthesisTap,
-                    onEqualsTap = onEqualsTap
-                )
+                operatorBar()
                 RadixKeypad(
                     sourceBase = state.base,
                     onDigitTap = onDigitTap,
@@ -157,7 +216,7 @@ fun BaseCalculatorWorkspace(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 headerContent()
                 CalculatorCardsSection(
@@ -166,23 +225,21 @@ fun BaseCalculatorWorkspace(
                     onOpenBasePicker = onOpenBasePicker,
                     onPaste = onPaste,
                     onCopy = onCopy,
+                    onSetCursorIndex = onSetCursorIndex,
                     onSelectDivisionMode = onSelectDivisionMode,
+                    onQuickRootDegree = onQuickRootDegree,
+                    onCommitRootIndex = onStartOrCommitNthRoot,
+                    onCancelRootIndex = onCancelRootIndex,
                     onToggleHistory = onToggleHistory,
                     onUseHistoryEntry = onUseHistoryEntry,
                     onClearHistory = onClearHistory
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                CalculatorOperatorBar(
-                    onOperatorTap = onOperatorTap,
-                    onSqrtTap = onSqrtTap,
-                    onDecimalPointTap = onDecimalPointTap,
-                    onParenthesisTap = onParenthesisTap,
-                    onEqualsTap = onEqualsTap
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                operatorBar()
                 RadixKeypad(
                     sourceBase = state.base,
                     onDigitTap = onDigitTap,
@@ -215,7 +272,11 @@ private fun CalculatorCardsSection(
     onOpenBasePicker: () -> Unit,
     onPaste: () -> Unit,
     onCopy: () -> Unit,
+    onSetCursorIndex: (Int) -> Unit,
     onSelectDivisionMode: (DivisionDisplayMode) -> Unit,
+    onQuickRootDegree: (Int) -> Unit,
+    onCommitRootIndex: () -> Unit,
+    onCancelRootIndex: () -> Unit,
     onToggleHistory: () -> Unit,
     onUseHistoryEntry: (CalcHistoryEntry) -> Unit,
     onClearHistory: () -> Unit
@@ -223,111 +284,96 @@ private fun CalculatorCardsSection(
     val extendedColors = LocalRadixColors.current
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Quick base selector strip
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                onClick = onOpenBasePicker,
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("calc_base_selector")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.calc_base_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = state.base.toString(),
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ExpandMore,
-                        contentDescription = stringResource(R.string.choose_base_title),
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(2, 6, 8, 10, 12, 16, 36).forEach { quickBase ->
-                    val selected = state.base == quickBase
-                    Surface(
-                        onClick = { onSelectBase(quickBase) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("calc_quick_base_$quickBase")
-                    ) {
-                        Text(
-                            text = BaseConverter.baseShortTag(quickBase),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                        )
-                    }
-                }
-            }
-        }
+        // Blended full-width standard base quick selector with sliding elastic pill
+        SlidingSegmentedBar(
+            itemCount = CALC_QUICK_BASES.size,
+            selectedIndex = CALC_QUICK_BASES.indexOf(state.base),
+            onSelect = { idx -> onSelectBase(CALC_QUICK_BASES[idx]) },
+            height = 40.dp,
+            cornerRadius = 12.dp,
+            innerPadding = 3.dp,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+            trackBorder = null,
+            indicatorColor = MaterialTheme.colorScheme.primary,
+            indicatorElevation = 1.5.dp,
+            dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+            enforceMinTouchTarget = false,
+            itemTestTag = { idx -> "calc_quick_base_${CALC_QUICK_BASES[idx]}" },
+            itemContent = { idx, isSelected, contentColor ->
+                Text(
+                    text = BaseConverter.baseShortTag(CALC_QUICK_BASES[idx]),
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 11.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    color = contentColor
+                )
+            },
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
 
         // Expression + Live Result Card
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
             tonalElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "Base ${state.base} • ${BaseConverter.baseName(state.base)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        onClick = onOpenBasePicker,
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .minimumInteractiveComponentSize()
+                            .testTag("calc_base_selector")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "Base:",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                            )
+                            Text(
+                                text = "${state.base}",
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = BaseConverter.baseName(state.base),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ExpandMore,
+                                contentDescription = stringResource(R.string.choose_base_title),
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onToggleHistory,
@@ -338,6 +384,7 @@ private fun CalculatorCardsSection(
                             Icon(
                                 imageVector = Icons.Rounded.History,
                                 contentDescription = stringResource(R.string.calc_history_title),
+                                modifier = Modifier.size(19.dp),
                                 tint = if (state.showHistory) {
                                     MaterialTheme.colorScheme.primary
                                 } else {
@@ -354,6 +401,7 @@ private fun CalculatorCardsSection(
                             Icon(
                                 imageVector = Icons.Rounded.ContentPaste,
                                 contentDescription = stringResource(R.string.paste_input),
+                                modifier = Modifier.size(19.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -367,6 +415,7 @@ private fun CalculatorCardsSection(
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
                                 contentDescription = stringResource(R.string.copy_result),
+                                modifier = Modifier.size(19.dp),
                                 tint = if (state.copyableResultText.isNotEmpty()) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
@@ -377,59 +426,134 @@ private fun CalculatorCardsSection(
                     }
                 }
 
-                // Expression display
+                // Editable expression display (tap anywhere to place cursor; seamless radical bars)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .pointerInput(state.expression.length) {
+                            detectTapGestures {
+                                onSetCursorIndex(state.expression.length)
+                            }
+                        }
                         .testTag("calc_expression_display")
                 ) {
-                    if (state.expression.isEmpty()) {
+                    if (state.expression.isEmpty() && !state.isEditingRootIndex) {
                         if (state.isEridianActive) {
                             EridianGlyph(
                                 digit = '0',
                                 color = extendedColors.morphGrey.copy(alpha = 0.45f),
-                                fontSize = 30.sp
+                                fontSize = 26.sp
                             )
                         } else {
                             Text(
                                 text = stringResource(R.string.calc_expression_placeholder),
                                 fontFamily = OxaniumFontFamily,
-                                fontSize = 30.sp,
+                                fontSize = 26.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = extendedColors.morphGrey.copy(alpha = 0.45f)
                             )
                         }
                     } else {
                         val exprFontSize = when {
-                            state.expression.length <= 12 -> 28.sp
-                            state.expression.length <= 24 -> 22.sp
-                            else -> 18.sp
+                            state.expression.length <= 14 -> 24.sp
+                            state.expression.length <= 26 -> 20.sp
+                            else -> 16.sp
                         }
-                        when {
-                            state.divisionMode == DivisionDisplayMode.FRACTION && state.expression.contains('/') -> {
-                                StackedExpressionDisplay(
-                                    expression = state.expression,
-                                    base = state.base,
+                        val caretColor = MaterialTheme.colorScheme.primary
+                        val activeCursor = if (state.isEditingRootIndex) -1 else state.cursorIndex
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(1.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            EditableMathDisplay(
+                                expression = state.expression,
+                                sourceOffset = 0,
+                                base = state.base,
+                                fontSize = exprFontSize,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                caretColor = caretColor,
+                                cursorIndex = activeCursor,
+                                isEridian = state.isEridianActive,
+                                renderFractions = state.divisionMode == DivisionDisplayMode.FRACTION,
+                                onCursorChange = onSetCursorIndex,
+                                depth = 0
+                            )
+                            if (state.isEditingRootIndex) {
+                                LiveRootIndexSlot(
+                                    pendingIndex = state.pendingRootIndex,
                                     fontSize = exprFontSize,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    isEridian = state.isEridianActive
+                                    accentColor = caretColor
                                 )
                             }
-                            state.isEridianActive -> {
-                                EridianExpressionText(
-                                    expression = state.expression,
-                                    fontSize = exprFontSize,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                        }
+                    }
+                }
+
+                // Compact root index helper strip when typing custom root degree (`ⁿ√`)
+                AnimatedVisibility(visible = state.isEditingRootIndex) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("calc_root_index_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.calc_custom_root),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            listOf(3, 4, 5).forEach { deg ->
+                                Surface(
+                                    onClick = { onQuickRootDegree(deg) },
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Text(
+                                        text = "${BaseCalculatorEngine.toSuperscriptDigits(deg)}√",
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
-                            else -> {
+                            Surface(
+                                onClick = onCommitRootIndex,
+                                shape = RoundedCornerShape(7.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
                                 Text(
-                                    text = BaseCalculatorEngine.formatDisplayExpression(state.expression),
-                                    fontFamily = OxaniumFontFamily,
-                                    fontSize = exprFontSize,
-                                    lineHeight = exprFontSize * 1.25f,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = "OK",
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = onCancelRootIndex,
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.clear_input),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -438,19 +562,17 @@ private fun CalculatorCardsSection(
 
                 HorizontalDivider(color = extendedColors.cardBorder.copy(alpha = 0.7f))
 
-                // 3-way division display mode toggle: Fraction | Decimal (or Senary/Binary/etc.) | Remainder
                 DivisionModeToggleBar(
                     selectedMode = state.divisionMode,
                     radixLabel = BaseCalculatorEngine.radixModeLabel(state.base),
                     onSelectMode = onSelectDivisionMode
                 )
 
-                // Live result display
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("calc_result_display"),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     when (val res = state.evalResult) {
                         CalcEvalResult.Empty -> {
@@ -482,23 +604,23 @@ private fun CalculatorCardsSection(
                                         val numText = parts.getOrElse(0) { "" }.replace('-', '−')
                                         val denText = parts.getOrElse(1) { "" }
                                         val fracFontSize = when {
-                                            maxOf(numText.length, denText.length) <= 4 -> 26.sp
-                                            maxOf(numText.length, denText.length) <= 8 -> 20.sp
-                                            else -> 16.sp
+                                            maxOf(numText.length, denText.length) <= 4 -> 22.sp
+                                            maxOf(numText.length, denText.length) <= 8 -> 18.sp
+                                            else -> 15.sp
                                         }
                                         FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Text(
                                                 text = "=",
                                                 fontFamily = OxaniumFontFamily,
-                                                fontSize = 30.sp,
+                                                fontSize = 26.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.align(Alignment.CenterVertically)
                                             )
-                                            StackedFraction(
+                                            DisplayStackedFraction(
                                                 numerator = numText,
                                                 denominator = denText,
                                                 fontSize = fracFontSize,
@@ -517,21 +639,21 @@ private fun CalculatorCardsSection(
                                                     val mDen = mixed.substring(slashIdx + 1)
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                                                         modifier = Modifier
                                                             .align(Alignment.CenterVertically)
-                                                            .padding(start = 6.dp)
+                                                            .padding(start = 4.dp)
                                                     ) {
                                                         Text(
                                                             text = "(",
                                                             fontFamily = OxaniumFontFamily,
-                                                            fontSize = 18.sp,
+                                                            fontSize = 16.sp,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                         if (state.isEridianActive) {
                                                             EridianExpressionText(
                                                                 expression = whole,
-                                                                fontSize = 18.sp,
+                                                                fontSize = 16.sp,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                                 formatOperators = false
                                                             )
@@ -539,22 +661,22 @@ private fun CalculatorCardsSection(
                                                             Text(
                                                                 text = whole,
                                                                 fontFamily = OxaniumFontFamily,
-                                                                fontSize = 18.sp,
+                                                                fontSize = 16.sp,
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                                             )
                                                         }
-                                                        StackedFraction(
+                                                        DisplayStackedFraction(
                                                             numerator = mNum,
                                                             denominator = mDen,
-                                                            fontSize = 13.sp,
+                                                            fontSize = 12.sp,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             isEridian = state.isEridianActive
                                                         )
                                                         Text(
                                                             text = ")",
                                                             fontFamily = OxaniumFontFamily,
-                                                            fontSize = 18.sp,
+                                                            fontSize = 16.sp,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                     }
@@ -587,24 +709,22 @@ private fun CalculatorCardsSection(
                                         isEridian = state.isEridianActive
                                     )
                                     if (res.hasRemainder && res.formattedRemainder != null) {
-                                        // Calm, understated remainder placed directly under the result in matching surface colors
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(top = 2.dp)
                                                 .testTag("calc_remainder_line"),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
                                                 text = "Remainder:",
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             if (state.isEridianActive) {
                                                 EridianExpressionText(
                                                     expression = res.formattedRemainder,
-                                                    fontSize = 16.sp,
+                                                    fontSize = 14.sp,
                                                     color = MaterialTheme.colorScheme.onSurface,
                                                     formatOperators = false
                                                 )
@@ -612,7 +732,7 @@ private fun CalculatorCardsSection(
                                                 Text(
                                                     text = res.formattedRemainder.replace('-', '−'),
                                                     fontFamily = OxaniumFontFamily,
-                                                    fontSize = 16.sp,
+                                                    fontSize = 14.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
@@ -629,13 +749,12 @@ private fun CalculatorCardsSection(
                                 }
                             }
 
-                            // Subtle equivalent info row (Base 6 human digits / Decimal equivalent)
                             val showHumanBase6 = state.isEridianActive
                             val showDecEquiv = state.base != 10
                             if (showHumanBase6 || showDecEquiv) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     if (showHumanBase6) {
                                         val humanText = when {
@@ -674,7 +793,7 @@ private fun CalculatorCardsSection(
         // Collapsible History Card
         AnimatedVisibility(visible = state.showHistory) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, extendedColors.cardBorder),
                 modifier = Modifier
@@ -682,8 +801,8 @@ private fun CalculatorCardsSection(
                     .testTag("calc_history_card")
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -729,7 +848,7 @@ private fun CalculatorCardsSection(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -764,6 +883,113 @@ private fun CalculatorCardsSection(
     }
 }
 
+/**
+ * Draws a single seamless mathematical radical hook + horizontal vinculum bar
+ * so the overbar physically joins the radical apex with zero gap at any scale.
+ */
+@Composable
+private fun SeamlessRadicalBox(
+    strokeColor: Color,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val hookWidth = (fontSize.value * 0.56f).coerceAtLeast(10f).dp
+    val strokeWidthDp = (fontSize.value * 0.085f).coerceIn(1.4f, 2.4f).dp
+
+    Box(
+        modifier = modifier
+            .drawBehind {
+                val strokePx = strokeWidthDp.toPx()
+                val hookW = hookWidth.toPx()
+                val h = size.height
+                val w = size.width
+                val topY = strokePx * 0.55f
+                val path = Path().apply {
+                    moveTo(0f, h * 0.60f)
+                    lineTo(hookW * 0.24f, h * 0.50f)
+                    lineTo(hookW * 0.56f, h - strokePx * 0.6f)
+                    lineTo(hookW, topY)
+                    lineTo(w, topY)
+                }
+                drawPath(
+                    path = path,
+                    color = strokeColor,
+                    style = Stroke(
+                        width = strokePx,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+            .padding(
+                start = hookWidth + 2.dp,
+                top = strokeWidthDp + 2.dp,
+                end = 3.dp,
+                bottom = 1.dp
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun LiveRootIndexSlot(
+    pendingIndex: String,
+    fontSize: TextUnit,
+    accentColor: Color
+) {
+    val indexSize = (fontSize.value * 0.56f).coerceAtLeast(10f).sp
+    Row(verticalAlignment = Alignment.Top) {
+        Box(
+            modifier = Modifier
+                .padding(top = 0.dp, end = 1.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(accentColor.copy(alpha = 0.16f))
+                .border(1.dp, accentColor, RoundedCornerShape(4.dp))
+                .padding(horizontal = 3.dp, vertical = 1.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = pendingIndex.ifEmpty { "n" },
+                fontFamily = OxaniumFontFamily,
+                fontSize = indexSize,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
+        }
+        SeamlessRadicalBox(
+            strokeColor = accentColor,
+            fontSize = fontSize,
+            modifier = Modifier.padding(top = (fontSize.value * 0.18f).dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = (fontSize.value * 0.55f).dp, height = (fontSize.value * 0.85f).dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .border(1.dp, accentColor.copy(alpha = 0.65f), RoundedCornerShape(3.dp))
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpressionCaret(
+    heightDp: Float,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .width(2.dp)
+            .height(heightDp.coerceIn(12f, 30f).dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(color)
+    )
+}
+
 @Composable
 private fun ResultValueText(
     value: String,
@@ -772,9 +998,9 @@ private fun ResultValueText(
 ) {
     val prefix = if (isApprox) "≈" else "="
     val resultFontSize = when {
-        value.length <= 10 -> 32.sp
-        value.length <= 18 -> 24.sp
-        else -> 18.sp
+        value.length <= 12 -> 28.sp
+        value.length <= 20 -> 22.sp
+        else -> 17.sp
     }
     if (isEridian) {
         EridianExpressionText(
@@ -787,7 +1013,7 @@ private fun ResultValueText(
             text = "$prefix ${value.replace('-', '−')}",
             fontFamily = OxaniumFontFamily,
             fontSize = resultFontSize,
-            lineHeight = resultFontSize * 1.2f,
+            lineHeight = resultFontSize * 1.15f,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
@@ -806,110 +1032,461 @@ private fun DivisionModeToggleBar(
         DivisionDisplayMode.RADIX to radixLabel,
         DivisionDisplayMode.REMAINDER to stringResource(R.string.calc_division_mode_remainder)
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        options.forEach { (mode, label) ->
-            val selected = mode == selectedMode
-            Surface(
-                onClick = { onSelectMode(mode) },
-                shape = RoundedCornerShape(10.dp),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                },
-                border = BorderStroke(
-                    1.dp,
-                    if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .testTag("calc_div_mode_${mode.name.lowercase()}")
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
+    SlidingSegmentedBar(
+        itemCount = options.size,
+        selectedIndex = options.indexOfFirst { it.first == selectedMode }.coerceAtLeast(0),
+        onSelect = { idx -> onSelectMode(options[idx].first) },
+        height = 34.dp,
+        cornerRadius = 10.dp,
+        innerPadding = 2.dp,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        indicatorElevation = 1.dp,
+        dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        enforceMinTouchTarget = false,
+        itemTestTag = { idx -> "calc_div_mode_${options[idx].first.name.lowercase()}" },
+        itemContent = { idx, isSelected, contentColor ->
+            Text(
+                text = options[idx].second,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = contentColor
+            )
         }
+    )
+}
+
+private data class RawGlyphToken(
+    val display: String,
+    val startIndex: Int,
+    val endIndex: Int
+)
+
+private val KNOWN_FUNC_TOKENS = listOf("log2(", "floor(", "ceil(", "sin(", "cos(", "tan(", "abs(", "log(", "ln(", "~(")
+
+private fun splitRawForEditing(raw: String, sourceOffset: Int): List<RawGlyphToken> {
+    val tokens = mutableListOf<RawGlyphToken>()
+    var i = 0
+    while (i < raw.length) {
+        val fn = KNOWN_FUNC_TOKENS.firstOrNull { raw.startsWith(it, startIndex = i) }
+        if (fn != null) {
+            tokens += RawGlyphToken(
+                display = fn,
+                startIndex = sourceOffset + i,
+                endIndex = sourceOffset + i + fn.length
+            )
+            i += fn.length
+            continue
+        }
+        val ch = raw[i]
+        val op = CalcOperator.fromChar(ch)
+        val display = when {
+            ch == '-' && (i == 0 || CalcOperator.isOperatorChar(raw[i - 1]) || raw[i - 1] == '(') -> "−"
+            op != null -> " ${op.displaySymbol} "
+            else -> ch.toString()
+        }
+        tokens += RawGlyphToken(
+            display = display,
+            startIndex = sourceOffset + i,
+            endIndex = sourceOffset + i + 1
+        )
+        i++
     }
+    return tokens
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StackedExpressionDisplay(
+private fun EditableMathDisplay(
     expression: String,
+    sourceOffset: Int,
     base: Int,
     fontSize: TextUnit,
     color: Color,
-    isEridian: Boolean
+    caretColor: Color,
+    cursorIndex: Int,
+    isEridian: Boolean,
+    renderFractions: Boolean,
+    onCursorChange: (Int) -> Unit,
+    depth: Int = 0
 ) {
-    val segments = BaseCalculatorEngine.parseDisplaySegments(expression, base)
-    val fracSize = (fontSize.value * 0.72f).coerceAtLeast(13f).sp
+    if (expression.isEmpty()) {
+        if (cursorIndex == sourceOffset) {
+            ExpressionCaret(fontSize.value * 0.95f, caretColor)
+        }
+        return
+    }
 
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        segments.forEach { seg ->
-            when (seg) {
-                is ExprSegment.Text -> {
-                    Box(modifier = Modifier.align(Alignment.CenterVertically)) {
-                        if (isEridian) {
-                            EridianExpressionText(
-                                expression = seg.text,
-                                fontSize = fontSize,
-                                color = color,
-                                formatOperators = false
+    val segments = if (depth > 3) {
+        listOf(
+            EditableSegment.Text(
+                text = BaseCalculatorEngine.formatDisplayExpression(expression),
+                raw = expression,
+                startIndex = 0,
+                endIndex = expression.length
+            )
+        )
+    } else {
+        BaseCalculatorEngine.parseEditableSegments(expression, base)
+    }
+
+    val fracSize = (fontSize.value * 0.72f).coerceAtLeast(11f).sp
+    val expSize = (fontSize.value * 0.62f).coerceAtLeast(10f).sp
+    val rootIndexSize = (fontSize.value * 0.56f).coerceAtLeast(10f).sp
+    val caretHeight = fontSize.value * 0.95f
+
+    val renderSegment: @Composable (EditableSegment, Boolean) -> Unit = { seg, isLast ->
+        when (seg) {
+            is EditableSegment.Text -> {
+                val tokens = remember(seg.raw, seg.startIndex, sourceOffset) {
+                    splitRawForEditing(seg.raw, sourceOffset + seg.startIndex)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    tokens.forEach { tok ->
+                        var widthPx by remember { mutableIntStateOf(0) }
+                        if (cursorIndex == tok.startIndex) {
+                            ExpressionCaret(caretHeight, caretColor)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .onSizeChanged { widthPx = it.width }
+                                .pointerInput(tok.startIndex, tok.endIndex) {
+                                    detectTapGestures { offset ->
+                                        val target = if (widthPx > 0 && offset.x < widthPx / 2f) {
+                                            tok.startIndex
+                                        } else {
+                                            tok.endIndex
+                                        }
+                                        onCursorChange(target)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isEridian && tok.display.length == 1 && tok.display[0] in '0'..'5') {
+                                EridianGlyph(
+                                    digit = tok.display[0],
+                                    color = color,
+                                    fontSize = fontSize
+                                )
+                            } else {
+                                Text(
+                                    text = tok.display,
+                                    fontFamily = OxaniumFontFamily,
+                                    fontSize = fontSize,
+                                    lineHeight = fontSize * 1.15f,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = color
+                                )
+                            }
+                        }
+                    }
+                    if (isLast && cursorIndex == sourceOffset + seg.endIndex) {
+                        ExpressionCaret(caretHeight, caretColor)
+                    }
+                }
+            }
+
+            is EditableSegment.Fraction -> {
+                val absStart = sourceOffset + seg.startIndex
+                val absEnd = sourceOffset + seg.endIndex
+                if (renderFractions) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (cursorIndex == absStart) {
+                            ExpressionCaret(caretHeight, caretColor)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .width(IntrinsicSize.Max),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(min = 18.dp)
+                                    .padding(horizontal = 3.dp)
+                                    .pointerInput(seg.numEnd, sourceOffset) {
+                                        detectTapGestures {
+                                            onCursorChange(sourceOffset + seg.numEnd)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                EditableMathDisplay(
+                                    expression = seg.numerator,
+                                    sourceOffset = sourceOffset + seg.numStart,
+                                    base = base,
+                                    fontSize = fracSize,
+                                    color = color,
+                                    caretColor = caretColor,
+                                    cursorIndex = cursorIndex,
+                                    isEridian = isEridian,
+                                    renderFractions = true,
+                                    onCursorChange = onCursorChange,
+                                    depth = depth + 1
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.8.dp)
+                                    .background(color)
                             )
-                        } else {
-                            Text(
-                                text = seg.text,
-                                fontFamily = OxaniumFontFamily,
-                                fontSize = fontSize,
-                                lineHeight = fontSize * 1.2f,
-                                fontWeight = FontWeight.SemiBold,
-                                color = color
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(min = 18.dp)
+                                    .padding(horizontal = 3.dp)
+                                    .pointerInput(seg.denEnd, sourceOffset) {
+                                        detectTapGestures {
+                                            onCursorChange(sourceOffset + seg.denEnd)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (seg.denominator.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier.height((fracSize.value * 1.05f).dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (cursorIndex == sourceOffset + seg.denStart) {
+                                            ExpressionCaret(fracSize.value * 0.95f, caretColor)
+                                        }
+                                    }
+                                } else {
+                                    EditableMathDisplay(
+                                        expression = seg.denominator,
+                                        sourceOffset = sourceOffset + seg.denStart,
+                                        base = base,
+                                        fontSize = fracSize,
+                                        color = color,
+                                        caretColor = caretColor,
+                                        cursorIndex = cursorIndex,
+                                        isEridian = isEridian,
+                                        renderFractions = true,
+                                        onCursorChange = onCursorChange,
+                                        depth = depth + 1
+                                    )
+                                }
+                            }
+                        }
+                        if (isLast && cursorIndex == absEnd && absEnd != sourceOffset + seg.denEnd) {
+                            ExpressionCaret(caretHeight, caretColor)
+                        }
+                    }
+                } else {
+                    val slashAbs = sourceOffset + seg.slashIndex
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        EditableMathDisplay(
+                            expression = seg.numerator,
+                            sourceOffset = sourceOffset + seg.numStart,
+                            base = base,
+                            fontSize = fontSize,
+                            color = color,
+                            caretColor = caretColor,
+                            cursorIndex = cursorIndex,
+                            isEridian = isEridian,
+                            renderFractions = false,
+                            onCursorChange = onCursorChange,
+                            depth = depth + 1
+                        )
+                        Text(
+                            text = " / ",
+                            fontFamily = OxaniumFontFamily,
+                            fontSize = fontSize,
+                            fontWeight = FontWeight.SemiBold,
+                            color = color,
+                            modifier = Modifier.pointerInput(slashAbs) {
+                                detectTapGestures { onCursorChange(slashAbs + 1) }
+                            }
+                        )
+                        EditableMathDisplay(
+                            expression = seg.denominator,
+                            sourceOffset = sourceOffset + seg.denStart,
+                            base = base,
+                            fontSize = fontSize,
+                            color = color,
+                            caretColor = caretColor,
+                            cursorIndex = cursorIndex,
+                            isEridian = isEridian,
+                            renderFractions = false,
+                            onCursorChange = onCursorChange,
+                            depth = depth + 1
+                        )
+                    }
+                }
+            }
+
+            is EditableSegment.Power -> {
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = (fontSize.value * 0.24f).dp)
+                            .pointerInput(seg.baseEnd, sourceOffset) {
+                                detectTapGestures {
+                                    onCursorChange(sourceOffset + seg.baseEnd)
+                                }
+                            }
+                    ) {
+                        EditableMathDisplay(
+                            expression = seg.base,
+                            sourceOffset = sourceOffset + seg.baseStart,
+                            base = base,
+                            fontSize = fontSize,
+                            color = color,
+                            caretColor = caretColor,
+                            cursorIndex = cursorIndex,
+                            isEridian = isEridian,
+                            renderFractions = renderFractions,
+                            onCursorChange = onCursorChange,
+                            depth = depth + 1
+                        )
+                    }
+                    if (seg.exponent.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 1.dp)
+                                .size(width = (expSize.value * 0.85f).dp, height = (expSize.value * 1.1f).dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(caretColor.copy(alpha = 0.2f))
+                                .border(1.dp, caretColor, RoundedCornerShape(3.dp))
+                                .pointerInput(seg.expStart, sourceOffset) {
+                                    detectTapGestures {
+                                        onCursorChange(sourceOffset + seg.expStart)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (cursorIndex == sourceOffset + seg.expStart) {
+                                ExpressionCaret(expSize.value * 0.85f, caretColor)
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 1.dp)
+                                .pointerInput(seg.expEnd, sourceOffset) {
+                                    detectTapGestures {
+                                        onCursorChange(sourceOffset + seg.expEnd)
+                                    }
+                                }
+                        ) {
+                            EditableMathDisplay(
+                                expression = seg.exponent,
+                                sourceOffset = sourceOffset + seg.expStart,
+                                base = base,
+                                fontSize = expSize,
+                                color = color,
+                                caretColor = caretColor,
+                                cursorIndex = cursorIndex,
+                                isEridian = isEridian,
+                                renderFractions = renderFractions,
+                                onCursorChange = onCursorChange,
+                                depth = depth + 1
                             )
                         }
                     }
                 }
-                is ExprSegment.Fraction -> {
-                    StackedFraction(
-                        numerator = seg.numerator,
-                        denominator = seg.denominator,
-                        fontSize = fracSize,
-                        color = color,
-                        isEridian = isEridian,
+            }
+
+            is EditableSegment.Root -> {
+                val absStart = sourceOffset + seg.startIndex
+                val prefixEndAbs = sourceOffset + seg.prefixEnd
+                Row(verticalAlignment = Alignment.Top) {
+                    if (cursorIndex == absStart) {
+                        ExpressionCaret(caretHeight, caretColor, Modifier.padding(top = 4.dp))
+                    }
+                    if (!seg.index.isNullOrEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 0.dp, end = 0.5.dp)
+                                .pointerInput(absStart) {
+                                    detectTapGestures { onCursorChange(absStart) }
+                                }
+                        ) {
+                            Text(
+                                text = seg.index,
+                                fontFamily = OxaniumFontFamily,
+                                fontSize = rootIndexSize,
+                                lineHeight = rootIndexSize,
+                                fontWeight = FontWeight.Bold,
+                                color = color
+                            )
+                        }
+                    }
+                    SeamlessRadicalBox(
+                        strokeColor = color,
+                        fontSize = fontSize,
                         modifier = Modifier
-                            .align(Alignment.CenterVertically)
-                            .padding(horizontal = 3.dp)
-                    )
+                            .padding(top = if (!seg.index.isNullOrEmpty()) (fontSize.value * 0.14f).dp else 0.dp)
+                            .pointerInput(seg.radicandEnd, sourceOffset) {
+                                detectTapGestures {
+                                    onCursorChange(sourceOffset + seg.radicandEnd)
+                                }
+                            }
+                    ) {
+                        if (seg.radicand.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = (fontSize.value * 0.55f).dp, height = (fontSize.value * 0.8f).dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(caretColor.copy(alpha = 0.16f))
+                                    .border(1.dp, caretColor.copy(alpha = 0.7f), RoundedCornerShape(3.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (cursorIndex == prefixEndAbs) {
+                                    ExpressionCaret(fontSize.value * 0.65f, caretColor)
+                                }
+                            }
+                        } else {
+                            EditableMathDisplay(
+                                expression = seg.radicand,
+                                sourceOffset = sourceOffset + seg.radicandStart,
+                                base = base,
+                                fontSize = fontSize,
+                                color = color,
+                                caretColor = caretColor,
+                                cursorIndex = cursorIndex,
+                                isEridian = isEridian,
+                                renderFractions = renderFractions,
+                                onCursorChange = onCursorChange,
+                                depth = depth + 1
+                            )
+                        }
+                    }
                 }
+            }
+        }
+    }
+
+    if (depth == 0) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            segments.forEachIndexed { idx, seg ->
+                Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                    renderSegment(seg, idx == segments.lastIndex)
+                }
+            }
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            segments.forEachIndexed { idx, seg ->
+                renderSegment(seg, idx == segments.lastIndex)
             }
         }
     }
 }
 
 @Composable
-private fun StackedFraction(
+private fun DisplayStackedFraction(
     numerator: String,
     denominator: String,
     fontSize: TextUnit,
@@ -920,68 +1497,49 @@ private fun StackedFraction(
     Column(
         modifier = modifier.width(IntrinsicSize.Max),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Box(
             modifier = Modifier
-                .widthIn(min = 20.dp)
-                .padding(horizontal = 4.dp),
+                .widthIn(min = 18.dp)
+                .padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center
         ) {
             if (isEridian) {
-                EridianExpressionText(
-                    expression = numerator,
-                    fontSize = fontSize,
-                    color = color,
-                    formatOperators = false
-                )
+                EridianExpressionText(numerator, fontSize, color, formatOperators = false)
             } else {
                 Text(
-                    text = BaseCalculatorEngine.formatDisplayExpression(numerator),
+                    text = numerator,
                     fontFamily = OxaniumFontFamily,
                     fontSize = fontSize,
-                    lineHeight = fontSize * 1.05f,
+                    lineHeight = fontSize * 1.1f,
                     fontWeight = FontWeight.SemiBold,
-                    color = color,
-                    maxLines = 1
+                    color = color
                 )
             }
         }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.dp)
+                .height(1.8.dp)
                 .background(color)
         )
         Box(
             modifier = Modifier
-                .widthIn(min = 20.dp)
-                .padding(horizontal = 4.dp),
+                .widthIn(min = 18.dp)
+                .padding(horizontal = 3.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (denominator.isEmpty()) {
-                Text(
-                    text = " ",
-                    fontFamily = OxaniumFontFamily,
-                    fontSize = fontSize,
-                    lineHeight = fontSize * 1.05f
-                )
-            } else if (isEridian) {
-                EridianExpressionText(
-                    expression = denominator,
-                    fontSize = fontSize,
-                    color = color,
-                    formatOperators = false
-                )
+            if (isEridian) {
+                EridianExpressionText(denominator, fontSize, color, formatOperators = false)
             } else {
                 Text(
-                    text = BaseCalculatorEngine.formatDisplayExpression(denominator),
+                    text = denominator,
                     fontFamily = OxaniumFontFamily,
                     fontSize = fontSize,
-                    lineHeight = fontSize * 1.05f,
+                    lineHeight = fontSize * 1.1f,
                     fontWeight = FontWeight.SemiBold,
-                    color = color,
-                    maxLines = 1
+                    color = color
                 )
             }
         }
@@ -1002,8 +1560,8 @@ private fun ResultMetaChip(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -1015,7 +1573,7 @@ private fun ResultMetaChip(
             Text(
                 text = value,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )

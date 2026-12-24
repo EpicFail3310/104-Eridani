@@ -1,5 +1,15 @@
 package com.example.desktop.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,36 +17,179 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.desktop.theme.JetBrainsMonoFontFamily
 import com.example.desktop.theme.LocalRadixColors
+import com.example.domain.BaseCalculatorEngine
 import com.example.domain.CalcOperator
+import com.example.domain.FxTab
 
 @Composable
 fun CalculatorOperatorBar(
+    isFxExpanded: Boolean,
+    selectedFxTab: FxTab,
+    useDegrees: Boolean,
+    isEditingRootIndex: Boolean,
+    hasAnswer: Boolean,
+    onToggleFx: () -> Unit,
+    onSelectFxTab: (FxTab) -> Unit,
+    onToggleAngleMode: () -> Unit,
     onOperatorTap: (CalcOperator) -> Unit,
     onSqrtTap: () -> Unit,
+    onCubeRootTap: () -> Unit,
+    onNthRootTap: () -> Unit,
+    onSquareTap: () -> Unit,
+    onCubeTap: () -> Unit,
+    onReciprocalTap: () -> Unit,
+    onNegateTap: () -> Unit,
+    onFunctionTap: (String) -> Unit,
+    onConstantTap: (Char) -> Unit,
+    onPostfixTap: (Char) -> Unit,
+    onAnsTap: () -> Unit,
     onDecimalPointTap: () -> Unit,
     onParenthesisTap: () -> Unit,
     onEqualsTap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val extendedColors = LocalRadixColors.current
+    val fxTabs = listOf(FxTab.SCI, FxTab.BIT)
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
+        // Open, borderless collapsible functions panel separated by a hairline divider
+        AnimatedVisibility(
+            visible = isFxExpanded,
+            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(tween(180)),
+            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(tween(140))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = extendedColors.cardBorder.copy(alpha = 0.9f)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SlidingSegmentedBar(
+                        itemCount = fxTabs.size,
+                        selectedIndex = fxTabs.indexOf(selectedFxTab),
+                        onSelect = { idx -> onSelectFxTab(fxTabs[idx]) },
+                        height = 32.dp,
+                        cornerRadius = 9.dp,
+                        innerPadding = 2.dp,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        indicatorElevation = 1.dp,
+                        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        showDividers = false,
+                        modifier = Modifier.weight(1f)
+                    ) { idx, isSelected, contentColor ->
+                        Text(
+                            text = if (fxTabs[idx] == FxTab.SCI) "Sci" else "Bit",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            color = contentColor
+                        )
+                    }
+
+                    AngleModeTogglePill(
+                        useDegrees = useDegrees,
+                        enabled = selectedFxTab == FxTab.SCI,
+                        onClick = onToggleAngleMode,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = if (selectedFxTab == FxTab.SCI) 1f else 0.38f
+                        }
+                    )
+                }
+
+                AnimatedContent(
+                    targetState = selectedFxTab,
+                    transitionSpec = {
+                        val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                        (slideInHorizontally(tween(180)) { direction * it / 5 } + fadeIn(tween(180))) togetherWith
+                            (slideOutHorizontally(tween(140)) { -direction * it / 5 } + fadeOut(tween(120)))
+                    },
+                    label = "fxTabContent"
+                ) { tab ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        when (tab) {
+                            FxTab.SCI -> {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FxKey("x²", { onSquareTap() }, Modifier.weight(1f))
+                                    FxKey("x³", { onCubeTap() }, Modifier.weight(1f))
+                                    FxKey("∛", { onCubeRootTap() }, Modifier.weight(1f))
+                                    FxKey("1/x", { onReciprocalTap() }, Modifier.weight(1f))
+                                    FxKey("n!", { onPostfixTap(BaseCalculatorEngine.FACTORIAL_SYMBOL) }, Modifier.weight(1f))
+                                    FxKey("π", { onConstantTap(BaseCalculatorEngine.PI_SYMBOL) }, Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FxKey("±", { onNegateTap() }, Modifier.weight(1f))
+                                    FxKey("%", { onOperatorTap(CalcOperator.MOD) }, Modifier.weight(1f))
+                                    FxKey("|x|", { onFunctionTap("abs") }, Modifier.weight(1f))
+                                    FxKey("⌊x⌋", { onFunctionTap("floor") }, Modifier.weight(1f))
+                                    FxKey("⌈x⌉", { onFunctionTap("ceil") }, Modifier.weight(1f))
+                                    FxKey("Ans", { onAnsTap() }, Modifier.weight(1f), enabled = hasAnswer)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FxKey("sin", { onFunctionTap("sin") }, Modifier.weight(1f))
+                                    FxKey("cos", { onFunctionTap("cos") }, Modifier.weight(1f))
+                                    FxKey("tan", { onFunctionTap("tan") }, Modifier.weight(1f))
+                                    FxKey("ln", { onFunctionTap("ln") }, Modifier.weight(1f))
+                                    FxKey("log", { onFunctionTap("log") }, Modifier.weight(1f))
+                                    FxKey("log₂", { onFunctionTap("log2") }, Modifier.weight(1f))
+                                }
+                            }
+
+                            FxTab.BIT -> {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FxKey("AND", { onOperatorTap(CalcOperator.BIT_AND) }, Modifier.weight(1f))
+                                    FxKey("OR", { onOperatorTap(CalcOperator.BIT_OR) }, Modifier.weight(1f))
+                                    FxKey("XOR", { onOperatorTap(CalcOperator.BIT_XOR) }, Modifier.weight(1f))
+                                    FxKey("NOT", { onFunctionTap("~") }, Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FxKey("≪", { onOperatorTap(CalcOperator.SHL) }, Modifier.weight(1f))
+                                    FxKey("≫", { onOperatorTap(CalcOperator.SHR) }, Modifier.weight(1f))
+                                    FxKey("%", { onOperatorTap(CalcOperator.MOD) }, Modifier.weight(1f))
+                                    FxKey("Ans", { onAnsTap() }, Modifier.weight(1f), enabled = hasAnswer)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             listOf(
                 CalcOperator.ADD,
@@ -44,59 +197,55 @@ fun CalculatorOperatorBar(
                 CalcOperator.MUL,
                 CalcOperator.DIV
             ).forEach { op ->
-                OperatorKey(
-                    label = op.displaySymbol,
-                    onClick = { onOperatorTap(op) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                )
+                OperatorKey(op.displaySymbol, { onOperatorTap(op) }, Modifier.weight(1f).height(42.dp))
             }
-            OperatorKey(
-                label = "√",
-                onClick = onSqrtTap,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            )
+            OperatorKey("√", onSqrtTap, Modifier.weight(1f).height(42.dp))
+            FxToggleButton(isFxExpanded, onToggleFx, Modifier.weight(0.95f).height(42.dp))
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            OperatorKey("xⁿ", { onOperatorTap(CalcOperator.POW) }, Modifier.weight(1f).height(42.dp))
             OperatorKey(
-                label = CalcOperator.MOD.displaySymbol,
-                onClick = { onOperatorTap(CalcOperator.MOD) },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
+                if (isEditingRootIndex) "✓√" else "ⁿ√",
+                onNthRootTap,
+                Modifier.weight(1f).height(42.dp),
+                highlighted = isEditingRootIndex
             )
-            OperatorKey(
-                label = CalcOperator.POW.displaySymbol,
-                onClick = { onOperatorTap(CalcOperator.POW) },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            )
-            OperatorKey(
-                label = ".",
-                onClick = onDecimalPointTap,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            )
-            OperatorKey(
-                label = "( )",
-                onClick = onParenthesisTap,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-            )
-            EqualsKey(
-                onClick = onEqualsTap,
-                modifier = Modifier
-                    .weight(1.1f)
-                    .height(48.dp)
+            OperatorKey("( )", onParenthesisTap, Modifier.weight(1f).height(42.dp))
+            OperatorKey(".", onDecimalPointTap, Modifier.weight(1f).height(42.dp))
+            EqualsKey(onEqualsTap, Modifier.weight(1.35f).height(42.dp))
+        }
+    }
+}
+
+@Composable
+private fun AngleModeTogglePill(
+    useDegrees: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = { if (enabled) onClick() },
+        enabled = enabled,
+        shape = RoundedCornerShape(9.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
+        modifier = modifier.height(32.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        ) {
+            Text(
+                text = if (useDegrees) "DEG" else "RAD",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }
@@ -106,23 +255,108 @@ fun CalculatorOperatorBar(
 private fun OperatorKey(
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false
 ) {
     val extendedColors = LocalRadixColors.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-        border = BorderStroke(1.dp, extendedColors.cardBorder),
+        shape = RoundedCornerShape(11.dp),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        },
+        border = BorderStroke(1.dp, if (highlighted) MaterialTheme.colorScheme.primary else extendedColors.cardBorder),
         modifier = modifier
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 text = label,
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 18.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
+                color = if (highlighted) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FxToggleButton(
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val extendedColors = LocalRadixColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(11.dp),
+        color = if (expanded) {
+            MaterialTheme.colorScheme.tertiaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        },
+        border = BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.tertiary else extendedColors.cardBorder),
+        modifier = modifier
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "fx",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontStyle = FontStyle.Italic,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (expanded) {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FxKey(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val extendedColors = LocalRadixColors.current
+    Surface(
+        onClick = { if (enabled) onClick() },
+        enabled = enabled,
+        shape = RoundedCornerShape(8.dp),
+        color = if (enabled) {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+        },
+        border = BorderStroke(
+            1.dp,
+            if (enabled) extendedColors.cardBorder.copy(alpha = 0.65f) else extendedColors.cardBorder.copy(alpha = 0.25f)
+        ),
+        modifier = modifier.height(32.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                }
             )
         }
     }
@@ -135,7 +369,7 @@ private fun EqualsKey(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(11.dp),
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier
     ) {
@@ -143,7 +377,7 @@ private fun EqualsKey(
             Text(
                 text = "=",
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimary
             )

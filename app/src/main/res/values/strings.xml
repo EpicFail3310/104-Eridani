@@ -87,4 +87,14 @@
     <string name="custom_primary_label">Primary Color</string>
     <string name="custom_accent_label">Accent Color</string>
     <string name="custom_background_label">Background Tone</string>
+    <string name="device_theme_title">Device</string>
+    <string name="device_theme_subtitle">Matches wallpaper</string>
+    <string name="device_theme_unsupported">Android 12+ only</string>
+    <string name="calc_fx_label">fx</string>
+    <string name="calc_more_functions">More functions</string>
+    <string name="calc_custom_root">Custom root</string>
+    <string name="calc_sci_tab">Sci</string>
+    <string name="calc_bit_tab">Bit</string>
+    <string name="calc_power">Power</string>
+    <string name="calc_eridian_short">Eridian</string>
 </resources>

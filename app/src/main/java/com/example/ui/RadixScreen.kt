@@ -7,7 +7,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,14 +51,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +73,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -90,6 +95,7 @@ import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.EridianGlyph
 import com.example.ui.components.LongEridianGrid
 import com.example.ui.components.RadixKeypad
+import com.example.ui.components.SlidingSegmentedBar
 import com.example.ui.components.rememberDigitSlotSize
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
@@ -136,6 +142,14 @@ fun RadixScreen(
                 if (event.type == KeyEventType.KeyDown) {
                     val isCalc = uiState.selectedAppTab == AppTab.CALCULATOR
                     when (event.key) {
+                        Key.DirectionLeft -> {
+                            if (isCalc) calculatorViewModel.onMoveCursorLeft() else viewModel.onMoveCursorLeft()
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            if (isCalc) calculatorViewModel.onMoveCursorRight() else viewModel.onMoveCursorRight()
+                            true
+                        }
                         Key.Backspace -> {
                             if (isCalc) calculatorViewModel.onBackspace() else viewModel.onBackspace()
                             true
@@ -167,6 +181,18 @@ fun RadixScreen(
                                             calculatorViewModel.onSqrtTap()
                                             true
                                         }
+                                        ch == '∛' -> {
+                                            calculatorViewModel.onCubeRootTap()
+                                            true
+                                        }
+                                        ch == '!' -> {
+                                            calculatorViewModel.onPostfixTap('!')
+                                            true
+                                        }
+                                        ch == '~' -> {
+                                            calculatorViewModel.onFunctionTap("~")
+                                            true
+                                        }
                                         ch == '=' -> {
                                             calculatorViewModel.onEquals()
                                             true
@@ -177,6 +203,10 @@ fun RadixScreen(
                                         }
                                         ch == '(' || ch == ')' -> {
                                             calculatorViewModel.onParenthesisTap()
+                                            true
+                                        }
+                                        calcState.isEditingRootIndex && ch in '0'..'9' -> {
+                                            calculatorViewModel.onDigitTap(ch)
                                             true
                                         }
                                         BaseConverter.isValidCharForBase(ch.uppercaseChar(), calcState.base) -> {
@@ -235,20 +265,25 @@ fun RadixScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
                 val isWide = maxWidth >= 680.dp
-                val headerAndTabs: @Composable () -> Unit = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HeaderBar(
-                            onOpenSettings = { viewModel.onOpenSettings() }
-                        )
-                        AppModeTabBar(
-                            selectedTab = uiState.selectedAppTab,
-                            onSelectTab = viewModel::onSelectAppTab
-                        )
+                val movableHeaderAndTabs = remember(viewModel) {
+                    movableContentOf<AppTab> { activeTab ->
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            HeaderBar(
+                                onOpenSettings = { viewModel.onOpenSettings() }
+                            )
+                            AppModeTabBar(
+                                selectedTab = activeTab,
+                                onSelectTab = viewModel::onSelectAppTab
+                            )
+                        }
                     }
+                }
+                val headerAndTabs: @Composable () -> Unit = {
+                    movableHeaderAndTabs(uiState.selectedAppTab)
                 }
 
                 if (uiState.selectedAppTab == AppTab.CALCULATOR) {
@@ -263,6 +298,21 @@ fun RadixScreen(
                         onDecimalPointTap = calculatorViewModel::onDecimalPointTap,
                         onOperatorTap = calculatorViewModel::onOperatorTap,
                         onSqrtTap = calculatorViewModel::onSqrtTap,
+                        onCubeRootTap = calculatorViewModel::onCubeRootTap,
+                        onStartOrCommitNthRoot = calculatorViewModel::onStartOrCommitNthRoot,
+                        onQuickRootDegree = calculatorViewModel::onQuickRootDegree,
+                        onCancelRootIndex = calculatorViewModel::onCancelRootIndex,
+                        onSquareTap = calculatorViewModel::onSquareTap,
+                        onCubeTap = calculatorViewModel::onCubeTap,
+                        onReciprocalTap = calculatorViewModel::onReciprocalTap,
+                        onNegateTap = calculatorViewModel::onNegateTap,
+                        onFunctionTap = calculatorViewModel::onFunctionTap,
+                        onConstantTap = calculatorViewModel::onConstantTap,
+                        onPostfixTap = calculatorViewModel::onPostfixTap,
+                        onAnsTap = calculatorViewModel::onAnsTap,
+                        onToggleFx = calculatorViewModel::onToggleFx,
+                        onSelectFxTab = calculatorViewModel::onSelectFxTab,
+                        onToggleAngleMode = calculatorViewModel::onToggleAngleMode,
                         onParenthesisTap = calculatorViewModel::onParenthesisTap,
                         onEqualsTap = calculatorViewModel::onEquals,
                         onBackspace = calculatorViewModel::onBackspace,
@@ -282,6 +332,7 @@ fun RadixScreen(
                                 }
                             }
                         },
+                        onSetCursorIndex = calculatorViewModel::onSetCursorIndex,
                         onSelectDivisionMode = calculatorViewModel::onSelectDivisionMode,
                         onSetEridianMode = calculatorViewModel::onSetEridianMode,
                         onSetQwertyBase36 = viewModel::onSetQwertyBase36,
@@ -314,6 +365,7 @@ fun RadixScreen(
                                 onSelectTargetPreset = { base -> viewModel.onSelectBase(BasePickerTarget.TARGET, base) },
                                 onSwapBases = viewModel::onSwapBases,
                                 onToggleEridianMode = viewModel::onToggleEridianMode,
+                                onSetCursorIndex = viewModel::onSetCursorIndex,
                                 onPaste = {
                                     val clip = clipboardManager.getText()?.text
                                     if (!clip.isNullOrBlank()) {
@@ -372,6 +424,7 @@ fun RadixScreen(
                                 onSelectTargetPreset = { base -> viewModel.onSelectBase(BasePickerTarget.TARGET, base) },
                                 onSwapBases = viewModel::onSwapBases,
                                 onToggleEridianMode = viewModel::onToggleEridianMode,
+                                onSetCursorIndex = viewModel::onSetCursorIndex,
                                 onPaste = {
                                     val clip = clipboardManager.getText()?.text
                                     if (!clip.isNullOrBlank()) {
@@ -436,7 +489,7 @@ fun RadixScreen(
                 speedConfig = uiState.speedConfig,
                 canReplay = uiState.inputText.isNotEmpty(),
                 onSelectTab = viewModel::onSelectSettingsTab,
-                onToggleDynamicColor = viewModel::onToggleDynamicColor,
+                onSelectDynamicColor = viewModel::onSelectDynamicColor,
                 onSelectThemeMode = viewModel::onSelectThemeMode,
                 onSelectThemePreset = viewModel::onSelectThemePreset,
                 onUpdateCustomTheme = viewModel::onUpdateCustomTheme,
@@ -488,12 +541,13 @@ private fun HeaderBar(
             Column {
                 Text(
                     text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     text = stringResource(R.string.app_subtitle),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -541,65 +595,50 @@ private fun AppModeTabBar(
         Triple(AppTab.CONVERTER, R.string.tab_converter, Icons.Rounded.SwapHoriz),
         Triple(AppTab.CALCULATOR, R.string.tab_calculator, Icons.Rounded.Calculate)
     )
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        tabs.forEach { (tab, labelRes, icon) ->
-            val selected = tab == selectedTab
-            Surface(
-                onClick = { onSelectTab(tab) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                },
-                border = BorderStroke(
-                    1.dp,
-                    if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .testTag("tab_${tab.name.lowercase()}")
+    SlidingSegmentedBar(
+        itemCount = tabs.size,
+        selectedIndex = tabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
+        onSelect = { idx -> onSelectTab(tabs[idx].first) },
+        height = 42.dp,
+        cornerRadius = 13.dp,
+        innerPadding = 3.dp,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        indicatorElevation = 1.5.dp,
+        dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+        showDividers = false,
+        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        enforceMinTouchTarget = false,
+        itemTestTag = { idx -> "tab_${tabs[idx].first.name.lowercase()}" },
+        modifier = modifier,
+        itemContent = { idx, isSelected, contentColor ->
+            val (_, labelRes, icon) = tabs[idx]
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp),
-                        tint = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(17.dp),
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else contentColor
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = contentColor
+                )
             }
         }
-    }
+    )
 }
+
+private val CONVERTER_QUICK_BASES = listOf(2, 6, 8, 10, 12, 16, 36)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -610,24 +649,25 @@ private fun ConverterWorkspace(
     onSelectTargetPreset: (Int) -> Unit,
     onSwapBases: () -> Unit,
     onToggleEridianMode: () -> Unit,
+    onSetCursorIndex: (Int) -> Unit,
     onPaste: () -> Unit,
     onReplay: () -> Unit,
     onCopy: () -> Unit
 ) {
     val extendedColors = LocalRadixColors.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // SOURCE CARD
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, extendedColors.cardBorder),
             tonalElevation = 1.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -655,10 +695,15 @@ private fun ConverterWorkspace(
                     }
                 }
 
-                // Input Value Row (wraps cleanly for long multi-base values, matching output spacing)
+                // Input Value Row (tap anywhere between digits to place cursor)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .pointerInput(uiState.inputText.length) {
+                            detectTapGestures {
+                                onSetCursorIndex(uiState.inputText.length)
+                            }
+                        }
                         .testTag("input_display")
                 ) {
                     if (uiState.inputText.isEmpty()) {
@@ -777,14 +822,38 @@ private fun ConverterWorkspace(
                             )
                         } else {
                             val digitSlotSize = rememberDigitSlotSize(inputSize)
+                            val activeCursor = uiState.cursorIndex.coerceIn(0, uiState.inputText.length)
+                            val caretColor = MaterialTheme.colorScheme.primary
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.Start,
                                 verticalArrangement = Arrangement.spacedBy(rowSpacing)
                             ) {
-                                uiState.inputText.forEach { ch ->
+                                uiState.inputText.forEachIndexed { idx, ch ->
+                                    var cellWidthPx by remember { mutableIntStateOf(0) }
+                                    if (activeCursor == idx) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.CenterVertically)
+                                                .width(2.5.dp)
+                                                .height(caretHeight)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(caretColor)
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
+                                            .onSizeChanged { cellWidthPx = it.width }
+                                            .pointerInput(idx) {
+                                                detectTapGestures { offset ->
+                                                    val target = if (cellWidthPx > 0 && offset.x < cellWidthPx / 2f) {
+                                                        idx
+                                                    } else {
+                                                        idx + 1
+                                                    }
+                                                    onSetCursorIndex(target)
+                                                }
+                                            }
                                             .padding(horizontal = tileHorizontalPad)
                                             .padding(horizontal = slotHorizontalPad, vertical = slotVerticalPad),
                                         contentAlignment = Alignment.Center
@@ -831,15 +900,17 @@ private fun ConverterWorkspace(
                                         }
                                     }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .padding(start = 3.dp)
-                                        .width(2.5.dp)
-                                        .height(caretHeight)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(MaterialTheme.colorScheme.primary)
-                                )
+                                if (activeCursor == uiState.inputText.length) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterVertically)
+                                            .padding(start = 2.dp)
+                                            .width(2.5.dp)
+                                            .height(caretHeight)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(caretColor)
+                                    )
+                                }
                             }
                         }
                     }
@@ -880,9 +951,11 @@ private fun ConverterWorkspace(
             }
         }
 
-        // MIDDLE BRIDGE: SWAP + TARGET QUICK PRESETS
+        // MIDDLE BRIDGE: SWAP + BLENDED SLIDING STANDARD BASES (extra breathing room above & below)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -902,51 +975,38 @@ private fun ConverterWorkspace(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(2, 6, 8, 10, 12, 16, 36).forEach { quickBase ->
-                    val selected = uiState.targetBase == quickBase
-                    Surface(
-                        onClick = { onSelectTargetPreset(quickBase) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("quick_target_base_$quickBase")
-                    ) {
-                        Text(
-                            text = BaseConverter.baseShortTag(quickBase),
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
-                        )
-                    }
+            SlidingSegmentedBar(
+                itemCount = CONVERTER_QUICK_BASES.size,
+                selectedIndex = CONVERTER_QUICK_BASES.indexOf(uiState.targetBase),
+                onSelect = { idx -> onSelectTargetPreset(CONVERTER_QUICK_BASES[idx]) },
+                height = 40.dp,
+                cornerRadius = 12.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                trackBorder = null,
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                indicatorElevation = 1.5.dp,
+                dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+                enforceMinTouchTarget = false,
+                itemTestTag = { idx -> "quick_target_base_${CONVERTER_QUICK_BASES[idx]}" },
+                modifier = Modifier.weight(1f),
+                itemContent = { idx, isSelected, contentColor ->
+                    Text(
+                        text = BaseConverter.baseShortTag(CONVERTER_QUICK_BASES[idx]),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = contentColor
+                    )
                 }
-            }
+            )
         }
 
-        // TARGET CARD (ANIMATED OUTPUT)
+        // TARGET CARD (ANIMATED OUTPUT — constant height for all bases including Senary)
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(
                 width = 1.dp,
@@ -956,12 +1016,12 @@ private fun ConverterWorkspace(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BaseSelectorPill(
@@ -969,45 +1029,93 @@ private fun ConverterWorkspace(
                         base = uiState.targetBase,
                         onClick = onOpenTargetPicker,
                         isPrimaryAccent = true,
-                        modifier = Modifier.testTag("target_base_selector")
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("target_base_selector")
                     )
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = onReplay,
-                            enabled = uiState.inputText.isNotEmpty(),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("replay_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Replay,
-                                contentDescription = stringResource(R.string.replay_animation),
-                                tint = if (uiState.inputText.isNotEmpty()) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                                }
-                            )
-                        }
+                    Spacer(modifier = Modifier.weight(1f))
 
-                        IconButton(
-                            onClick = onCopy,
-                            enabled = uiState.targetResultText.isNotEmpty(),
+                    if (uiState.targetBase == 6) {
+                        Surface(
+                            onClick = onToggleEridianMode,
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (uiState.isEridianMode) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (uiState.isEridianMode) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
+                            ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
-                                .testTag("copy_button")
+                                .testTag("eridian_mode_toggle")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = stringResource(R.string.copy_result),
-                                tint = if (uiState.targetResultText.isNotEmpty()) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                                }
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                EridianGlyph(
+                                    digit = '5',
+                                    color = if (uiState.isEridianMode) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontSize = 11.sp
+                                )
+                                Text(
+                                    text = stringResource(R.string.calc_eridian_short),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    color = if (uiState.isEridianMode) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
                         }
+                    }
+
+                    IconButton(
+                        onClick = onReplay,
+                        enabled = uiState.inputText.isNotEmpty(),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("replay_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Replay,
+                            contentDescription = stringResource(R.string.replay_animation),
+                            tint = if (uiState.inputText.isNotEmpty()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                            }
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onCopy,
+                        enabled = uiState.targetResultText.isNotEmpty(),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("copy_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.copy_result),
+                            tint = if (uiState.targetResultText.isNotEmpty()) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                            }
+                        )
                     }
                 }
 
@@ -1021,81 +1129,13 @@ private fun ConverterWorkspace(
                     eridianMask = uiState.displayedEridianMask
                 )
 
-                // Eridian Base-6 Toggle (visible only when converting to Base 6)
-                AnimatedVisibility(visible = uiState.targetBase == 6) {
-                    Surface(
-                        onClick = onToggleEridianMode,
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (uiState.isEridianMode) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (uiState.isEridianMode) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            } else {
-                                extendedColors.cardBorder
-                            }
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .testTag("eridian_mode_toggle")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.eridian_mode_label),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    ('0'..'5').forEach { eridianDigit ->
-                                        EridianGlyph(
-                                            digit = eridianDigit,
-                                            color = if (uiState.isEridianMode) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            fontSize = 13.sp
-                                        )
-                                    }
-                                }
-                            }
-                            Switch(
-                                checked = uiState.isEridianMode,
-                                onCheckedChange = { onToggleEridianMode() }
-                            )
-                        }
-                    }
-                }
-
-                // Footer Status Line
+                // Footer subtitle (always single line, constant height regardless of target base)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AnimatedVisibility(
-                        visible = uiState.isMorphing && uiState.activeMorphIndex >= 0,
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
+                    if (uiState.isMorphing && uiState.activeMorphIndex >= 0) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1113,12 +1153,12 @@ private fun ConverterWorkspace(
                                     uiState.displayedOutputText.length.coerceAtLeast(1)
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = extendedColors.morphGrey
+                                color = extendedColors.morphGrey,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
-
-                    if (!uiState.isMorphing) {
+                    } else {
                         val subtitle = when {
                             uiState.targetResultText.isEmpty() ->
                                 stringResource(
@@ -1139,7 +1179,8 @@ private fun ConverterWorkspace(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -1174,13 +1215,14 @@ private fun BaseSelectorPill(
         modifier = modifier.minimumInteractiveComponentSize()
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = "$prefix:",
                 style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
                 color = contentColor.copy(alpha = 0.75f)
             )
             Text(
@@ -1188,18 +1230,21 @@ private fun BaseSelectorPill(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
+                maxLines = 1,
                 color = contentColor
             )
             Text(
                 text = BaseConverter.baseName(base),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = contentColor
             )
             Icon(
                 imageVector = Icons.Rounded.ExpandMore,
                 contentDescription = "Choose base",
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
                 tint = contentColor
             )
         }

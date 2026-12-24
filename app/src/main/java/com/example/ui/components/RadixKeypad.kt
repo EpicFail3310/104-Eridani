@@ -67,71 +67,81 @@ fun RadixKeypad(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (sourceBase == 6) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PageTogglePill(
-                    label = stringResource(R.string.key_group_senary),
-                    selected = !isSourceEridianInput,
-                    onClick = { onSelectSourceEridianInput(false) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("keypad_tab_digits")
-                )
-                PageTogglePill(
-                    label = stringResource(R.string.key_group_eridian),
-                    selected = isSourceEridianInput,
-                    onClick = { onSelectSourceEridianInput(true) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("keypad_tab_eridian")
-                )
-            }
-        } else if (sourceBase > 16) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PageTogglePill(
-                    label = stringResource(R.string.key_group_digits),
-                    selected = page == KeypadPage.DIGITS,
-                    onClick = {
-                        page = KeypadPage.DIGITS
-                        if (isQwertyBase36) onSetQwertyBase36(false)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("keypad_tab_digits")
-                )
-                PageTogglePill(
-                    label = stringResource(R.string.key_group_letters),
-                    selected = page == KeypadPage.LETTERS,
-                    onClick = {
-                        page = KeypadPage.LETTERS
-                        if (isQwertyBase36) onSetQwertyBase36(false)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("keypad_tab_letters")
-                )
-                if (sourceBase == BaseConverter.MAX_BASE) {
-                    PageTogglePill(
-                        label = stringResource(R.string.qwerty_keyboard_label),
-                        selected = page == KeypadPage.QWERTY,
-                        onClick = {
-                            page = KeypadPage.QWERTY
-                            if (!isQwertyBase36) onSetQwertyBase36(true)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("keypad_tab_qwerty")
+            val senaryLabel = stringResource(R.string.key_group_senary)
+            val eridianLabel = stringResource(R.string.key_group_eridian)
+            val labels = listOf(senaryLabel, eridianLabel)
+            val tags = listOf("keypad_tab_digits", "keypad_tab_eridian")
+            SlidingSegmentedBar(
+                itemCount = 2,
+                selectedIndex = if (isSourceEridianInput) 1 else 0,
+                onSelect = { idx -> onSelectSourceEridianInput(idx == 1) },
+                height = 38.dp,
+                cornerRadius = 11.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                indicatorElevation = 1.dp,
+                showDividers = false,
+                selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                enforceMinTouchTarget = false,
+                itemTestTag = { idx -> tags[idx] },
+                itemContent = { idx, isSelected, contentColor ->
+                    Text(
+                        text = labels[idx],
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = contentColor
                     )
                 }
+            )
+        } else if (sourceBase > 16) {
+            val pages = buildList {
+                add(Triple(KeypadPage.DIGITS, stringResource(R.string.key_group_digits), "keypad_tab_digits"))
+                add(Triple(KeypadPage.LETTERS, stringResource(R.string.key_group_letters), "keypad_tab_letters"))
+                if (sourceBase == BaseConverter.MAX_BASE) {
+                    add(Triple(KeypadPage.QWERTY, stringResource(R.string.qwerty_keyboard_label), "keypad_tab_qwerty"))
+                }
             }
+            SlidingSegmentedBar(
+                itemCount = pages.size,
+                selectedIndex = pages.indexOfFirst { it.first == page }.coerceAtLeast(0),
+                onSelect = { idx ->
+                    val chosen = pages[idx].first
+                    page = chosen
+                    val wantQwerty = chosen == KeypadPage.QWERTY
+                    if (isQwertyBase36 != wantQwerty) onSetQwertyBase36(wantQwerty)
+                },
+                height = 38.dp,
+                cornerRadius = 11.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                indicatorElevation = 1.dp,
+                dividerColor = LocalRadixColors.current.cardBorder.copy(alpha = 0.7f),
+                showDividers = true,
+                selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                enforceMinTouchTarget = false,
+                itemTestTag = { idx -> pages[idx].third },
+                itemContent = { idx, isSelected, contentColor ->
+                    Text(
+                        text = pages[idx].second,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = contentColor
+                    )
+                }
+            )
         } else if (sourceBase > 10) {
             // For bases 11..16 (like Hex), show A..F strip directly above digits
             Row(
@@ -169,7 +179,7 @@ fun RadixKeypad(
                                 onClick = { onDigitTap(ch) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(58.dp)
+                                    .height(50.dp)
                                     .testTag("key_eridian_$ch")
                             )
                         }
@@ -186,14 +196,14 @@ fun RadixKeypad(
                         isDestructive = true,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(48.dp)
                             .testTag("key_clear")
                     )
                     BackspaceKey(
                         onClick = onBackspace,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(48.dp)
                             .testTag("key_backspace")
                     )
                 }
@@ -297,7 +307,7 @@ fun RadixKeypad(
                 digitRows.forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         row.forEach { ch ->
                             DigitKey(
@@ -306,7 +316,7 @@ fun RadixKeypad(
                                 onClick = { onDigitTap(ch) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(52.dp)
+                                    .height(48.dp)
                                     .testTag("key_$ch")
                             )
                         }
@@ -316,7 +326,7 @@ fun RadixKeypad(
                 // Bottom row: CLR, 0, Backspace
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ActionKey(
                         label = stringResource(R.string.clear_input),
@@ -324,7 +334,7 @@ fun RadixKeypad(
                         isDestructive = true,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(48.dp)
                             .testTag("key_clear")
                     )
                     DigitKey(
@@ -333,14 +343,14 @@ fun RadixKeypad(
                         onClick = { onDigitTap('0') },
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(48.dp)
                             .testTag("key_0")
                     )
                     BackspaceKey(
                         onClick = onBackspace,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(48.dp)
                             .testTag("key_backspace")
                     )
                 }

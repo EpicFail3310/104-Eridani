@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.desktop.components.SlidingSegmentedBar
 import com.example.desktop.components.SpeedSettingsSection
 import com.example.desktop.components.ThemePresetGallery
 import com.example.desktop.theme.JetBrainsMonoFontFamily
@@ -248,63 +249,44 @@ private fun SettingsTopTabBar(
     onSelectTab: (SettingsTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val extendedColors = LocalRadixColors.current
     val tabs = listOf(
         Triple(SettingsTab.APPEARANCE, "Appearance", Icons.Rounded.Palette to Icons.Outlined.Palette),
         Triple(SettingsTab.SPEED, "Speed", Icons.Rounded.Speed to Icons.Outlined.Speed)
     )
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        tabs.forEach { (tab, label, icons) ->
-            val selected = selectedTab == tab
-            SettingsTopTabPill(
-                label = label,
-                icon = if (selected) icons.first else icons.second,
-                selected = selected,
-                onClick = { onSelectTab(tab) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsTopTabPill(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val extendedColors = LocalRadixColors.current
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder),
+    SlidingSegmentedBar(
+        itemCount = tabs.size,
+        selectedIndex = tabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
+        onSelect = { idx -> onSelectTab(tabs[idx].first) },
+        height = 42.dp,
+        cornerRadius = 13.dp,
+        innerPadding = 3.dp,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+        indicatorElevation = 1.5.dp,
+        dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+        showDividers = false,
+        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
-    ) {
+    ) { idx, isSelected, contentColor ->
+        val (_, label, icons) = tabs[idx]
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = if (isSelected) icons.first else icons.second,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else contentColor
             )
             Spacer(modifier = Modifier.size(8.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -383,41 +365,37 @@ private fun ThemeModeSection(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                options.forEach { (mode, label, icon) ->
-                    val selected = mode == themeMode
-                    Surface(
-                        onClick = { onSelectThemeMode(mode) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else extendedColors.cardBorder
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+            SlidingSegmentedBar(
+                itemCount = options.size,
+                selectedIndex = options.indexOfFirst { it.first == themeMode }.coerceAtLeast(0),
+                onSelect = { idx -> onSelectThemeMode(options[idx].first) },
+                height = 42.dp,
+                cornerRadius = 12.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                indicatorElevation = 1.5.dp,
+                dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+                showDividers = false
+            ) { idx, isSelected, contentColor ->
+                val (_, label, icon) = options[idx]
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = contentColor
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = contentColor
+                    )
                 }
             }
         }
