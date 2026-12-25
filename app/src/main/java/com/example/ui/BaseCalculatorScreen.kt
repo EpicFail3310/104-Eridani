@@ -221,6 +221,7 @@ fun BaseCalculatorWorkspace(
                 headerContent()
                 CalculatorCardsSection(
                     state = state,
+                    showQuickBaseBar = !state.isFxExpanded,
                     onSelectBase = onSelectBase,
                     onOpenBasePicker = onOpenBasePicker,
                     onPaste = onPaste,
@@ -268,6 +269,7 @@ fun BaseCalculatorWorkspace(
 @Composable
 private fun CalculatorCardsSection(
     state: BaseCalculatorUiState,
+    showQuickBaseBar: Boolean = true,
     onSelectBase: (Int) -> Unit,
     onOpenBasePicker: () -> Unit,
     onPaste: () -> Unit,
@@ -285,33 +287,35 @@ private fun CalculatorCardsSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Blended full-width standard base quick selector with sliding elastic pill
-        SlidingSegmentedBar(
-            itemCount = CALC_QUICK_BASES.size,
-            selectedIndex = CALC_QUICK_BASES.indexOf(state.base),
-            onSelect = { idx -> onSelectBase(CALC_QUICK_BASES[idx]) },
-            height = 40.dp,
-            cornerRadius = 12.dp,
-            innerPadding = 3.dp,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-            trackBorder = null,
-            indicatorColor = MaterialTheme.colorScheme.primary,
-            indicatorElevation = 1.5.dp,
-            dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
-            enforceMinTouchTarget = false,
-            itemTestTag = { idx -> "calc_quick_base_${CALC_QUICK_BASES[idx]}" },
-            itemContent = { idx, isSelected, contentColor ->
-                Text(
-                    text = BaseConverter.baseShortTag(CALC_QUICK_BASES[idx]),
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 11.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    color = contentColor
-                )
-            },
-            modifier = Modifier.padding(vertical = 4.dp)
-        )
+        AnimatedVisibility(visible = showQuickBaseBar) {
+            SlidingSegmentedBar(
+                itemCount = CALC_QUICK_BASES.size,
+                selectedIndex = CALC_QUICK_BASES.indexOf(state.base),
+                onSelect = { idx -> onSelectBase(CALC_QUICK_BASES[idx]) },
+                height = 40.dp,
+                cornerRadius = 12.dp,
+                innerPadding = 3.dp,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
+                trackBorder = null,
+                indicatorColor = MaterialTheme.colorScheme.primary,
+                indicatorElevation = 1.5.dp,
+                dividerColor = extendedColors.cardBorder.copy(alpha = 0.45f),
+                enforceMinTouchTarget = false,
+                itemTestTag = { idx -> "calc_quick_base_${CALC_QUICK_BASES[idx]}" },
+                itemContent = { idx, isSelected, contentColor ->
+                    Text(
+                        text = BaseConverter.baseShortTag(CALC_QUICK_BASES[idx]),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = contentColor
+                    )
+                },
+                modifier = Modifier.padding(vertical = 2.dp)
+            )
+        }
 
         // Expression + Live Result Card
         Surface(

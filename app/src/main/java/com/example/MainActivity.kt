@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.BaseCalculatorViewModel
 import com.example.ui.RadixScreen
 import com.example.ui.RadixViewModel
+import com.example.ui.components.ThemeRevealHost
 import com.example.ui.theme.RadixTheme
 
 class MainActivity : ComponentActivity() {
@@ -22,16 +23,18 @@ class MainActivity : ComponentActivity() {
             )
             val calcVm: BaseCalculatorViewModel = viewModel()
             val uiState by vm.uiState.collectAsStateWithLifecycle()
-            RadixTheme(
-                themeMode = uiState.themeMode,
-                themePreset = uiState.themePreset,
-                customThemeConfig = uiState.customThemeConfig,
-                dynamicColor = uiState.useDynamicColor
-            ) {
-                RadixScreen(
-                    viewModel = vm,
-                    calculatorViewModel = calcVm
-                )
+            ThemeRevealHost {
+                RadixTheme(
+                    themeMode = uiState.themeMode,
+                    themePreset = uiState.themePreset,
+                    customThemeConfig = uiState.customThemeConfig,
+                    dynamicColor = uiState.useDynamicColor
+                ) {
+                    RadixScreen(
+                        viewModel = vm,
+                        calculatorViewModel = calcVm
+                    )
+                }
             }
         }
     }

@@ -1139,6 +1139,32 @@ object BaseCalculatorEngine {
         return "$cleaned$token"
     }
 
+    /**
+     * Wraps the trailing operand (including a leading unary `-`) for unary value wrappers
+     * (`abs`, `floor`, `ceil`) when invoked right after a value (e.g. `-5` -> `abs(-5)`).
+     * When the expression is empty or ends with an operator / `(`, inserts prefix form (`abs(`).
+     */
+    fun wrapOrAppendFunction(expression: String, funcName: String, base: Int): String {
+        if (funcName != "abs" && funcName != "floor" && funcName != "ceil") {
+            return appendFunction(expression, funcName)
+        }
+        val token = "$funcName("
+        if (expression.isEmpty()) return token
+        val last = expression.last()
+        if (last == '(' || isRootPrefixSymbol(last) || CalcOperator.isOperatorChar(last)) {
+            return "$expression$token"
+        }
+        val cleaned = if (last == '.') "${expression}0" else expression
+        val buf = StringBuilder(cleaned)
+        var start = findTrailingOperandStart(buf, buf.length, base) ?: return "$cleaned$token"
+        if (start > 0 && cleaned[start - 1] == '-' && isUnaryPosition(cleaned, start - 1)) {
+            start--
+        }
+        val before = cleaned.substring(0, start)
+        val inner = stripOuterParensIfBalanced(cleaned.substring(start))
+        return "$before$funcName($inner)"
+    }
+
     fun appendConstant(expression: String, symbol: Char): String {
         if (expression.isEmpty()) return symbol.toString()
         val last = expression.last()

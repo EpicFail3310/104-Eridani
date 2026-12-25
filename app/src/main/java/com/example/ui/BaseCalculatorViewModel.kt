@@ -175,8 +175,9 @@ class BaseCalculatorViewModel : ViewModel() {
 
     fun onFunctionTap(funcName: String) {
         commitIfEditingRootIndex()
-        if (_uiState.value.expression.length >= MAX_EXPRESSION_LENGTH) return
-        applyTransformAtCursor { before -> BaseCalculatorEngine.appendFunction(before, funcName) }
+        val current = _uiState.value
+        if (current.expression.length >= MAX_EXPRESSION_LENGTH) return
+        applyTransformAtCursor { before -> BaseCalculatorEngine.wrapOrAppendFunction(before, funcName, current.base) }
     }
 
     fun onConstantTap(symbol: Char) {

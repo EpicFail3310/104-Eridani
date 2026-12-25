@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import com.example.desktop.components.AnimatedMorphDigits
 import com.example.desktop.components.BasePickerDialog
 import com.example.desktop.components.EridianGlyph
+import com.example.desktop.components.LocalThemeRevealController
 import com.example.desktop.components.LongEridianGrid
 import com.example.desktop.components.RadixKeypad
 import com.example.desktop.components.SlidingSegmentedBar
@@ -114,6 +115,7 @@ fun DesktopRadixScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val themeReveal = LocalThemeRevealController.current
 
     LaunchedEffect(uiState.statusNotice) {
         val notice = uiState.statusNotice
@@ -574,8 +576,16 @@ fun DesktopRadixScreen(
                 speedConfig = uiState.speedConfig,
                 canReplay = uiState.inputText.isNotEmpty(),
                 onSelectTab = controller::onSelectSettingsTab,
-                onSelectThemeMode = controller::onSelectThemeMode,
-                onSelectThemePreset = controller::onSelectThemePreset,
+                onSelectThemeMode = { mode ->
+                    if (mode != uiState.themeMode) {
+                        themeReveal.triggerReveal { controller.onSelectThemeMode(mode) }
+                    }
+                },
+                onSelectThemePreset = { preset ->
+                    if (preset != uiState.themePreset) {
+                        themeReveal.triggerReveal { controller.onSelectThemePreset(preset) }
+                    }
+                },
                 onUpdateCustomTheme = controller::onUpdateCustomTheme,
                 onResetCustomTheme = controller::onResetCustomTheme,
                 onSelectSpeedPreset = controller::onSelectSpeedPreset,
@@ -1065,7 +1075,7 @@ private fun ConverterWorkspace(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BaseSelectorPill(
@@ -1073,14 +1083,15 @@ private fun ConverterWorkspace(
                         base = uiState.targetBase,
                         onClick = onOpenTargetPicker,
                         isPrimaryAccent = true,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(end = 4.dp)
                     )
 
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    if (uiState.targetBase == 6) {
-                        Surface(
-                            onClick = onToggleEridianMode,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (uiState.targetBase == 6) {
+                            Surface(
+                                onClick = onToggleEridianMode,
                             shape = RoundedCornerShape(999.dp),
                             color = if (uiState.isEridianMode) {
                                 MaterialTheme.colorScheme.primary
@@ -1134,6 +1145,7 @@ private fun ConverterWorkspace(
                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                             }
                         )
+                    }
                     }
                 }
 
@@ -1240,7 +1252,8 @@ private fun BaseSelectorPill(
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = if (isPrimaryAccent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                color = if (isPrimaryAccent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Icon(
                 imageVector = Icons.Rounded.ExpandMore,

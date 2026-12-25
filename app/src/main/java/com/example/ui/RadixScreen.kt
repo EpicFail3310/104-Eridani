@@ -88,11 +88,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.domain.AppThemePreset
 import com.example.domain.BaseConverter
 import com.example.domain.CalcOperator
 import com.example.ui.components.AnimatedMorphDigits
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.EridianGlyph
+import com.example.ui.components.LocalThemeRevealController
 import com.example.ui.components.LongEridianGrid
 import com.example.ui.components.RadixKeypad
 import com.example.ui.components.SlidingSegmentedBar
@@ -113,6 +115,7 @@ fun RadixScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val themeReveal = LocalThemeRevealController.current
     val copiedMessage = stringResource(R.string.copied_feedback)
 
     LaunchedEffect(uiState.statusNotice) {
@@ -489,9 +492,21 @@ fun RadixScreen(
                 speedConfig = uiState.speedConfig,
                 canReplay = uiState.inputText.isNotEmpty(),
                 onSelectTab = viewModel::onSelectSettingsTab,
-                onSelectDynamicColor = viewModel::onSelectDynamicColor,
-                onSelectThemeMode = viewModel::onSelectThemeMode,
-                onSelectThemePreset = viewModel::onSelectThemePreset,
+                onSelectDynamicColor = {
+                    if (!uiState.useDynamicColor || uiState.themePreset != AppThemePreset.DEFAULT) {
+                        themeReveal.triggerReveal { viewModel.onSelectDynamicColor() }
+                    }
+                },
+                onSelectThemeMode = { mode ->
+                    if (mode != uiState.themeMode) {
+                        themeReveal.triggerReveal { viewModel.onSelectThemeMode(mode) }
+                    }
+                },
+                onSelectThemePreset = { preset ->
+                    if (preset != uiState.themePreset || uiState.useDynamicColor) {
+                        themeReveal.triggerReveal { viewModel.onSelectThemePreset(preset) }
+                    }
+                },
                 onUpdateCustomTheme = viewModel::onUpdateCustomTheme,
                 onResetCustomTheme = viewModel::onResetCustomTheme,
                 onSelectSpeedPreset = viewModel::onSelectSpeedPreset,
@@ -678,7 +693,9 @@ private fun ConverterWorkspace(
                         prefix = stringResource(R.string.source_base_label),
                         base = uiState.sourceBase,
                         onClick = onOpenSourcePicker,
-                        modifier = Modifier.testTag("source_base_selector")
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("source_base_selector")
                     )
 
                     IconButton(
@@ -1021,7 +1038,7 @@ private fun ConverterWorkspace(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BaseSelectorPill(
@@ -1031,14 +1048,14 @@ private fun ConverterWorkspace(
                         isPrimaryAccent = true,
                         modifier = Modifier
                             .weight(1f, fill = false)
+                            .padding(end = 4.dp)
                             .testTag("target_base_selector")
                     )
 
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    if (uiState.targetBase == 6) {
-                        Surface(
-                            onClick = onToggleEridianMode,
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (uiState.targetBase == 6) {
+                            Surface(
+                                onClick = onToggleEridianMode,
                             shape = RoundedCornerShape(999.dp),
                             color = if (uiState.isEridianMode) {
                                 MaterialTheme.colorScheme.primary
@@ -1116,6 +1133,7 @@ private fun ConverterWorkspace(
                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                             }
                         )
+                    }
                     }
                 }
 
@@ -1239,7 +1257,8 @@ private fun BaseSelectorPill(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = contentColor
+                color = contentColor,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Icon(
                 imageVector = Icons.Rounded.ExpandMore,

@@ -25,9 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,19 +78,14 @@ fun SlidingSegmentedBar(
     var lastValidIndex by remember {
         mutableIntStateOf(if (hasSelection) selectedIndex else 0)
     }
-    var previousIndex by remember {
-        mutableIntStateOf(if (hasSelection) selectedIndex else 0)
+    var movingRight by remember { mutableStateOf(true) }
+
+    if (hasSelection && selectedIndex != lastValidIndex) {
+        movingRight = selectedIndex > lastValidIndex
+        lastValidIndex = selectedIndex
     }
 
     val targetIndex = if (hasSelection) selectedIndex else lastValidIndex.coerceIn(0, itemCount - 1)
-    val movingRight = targetIndex >= previousIndex
-
-    LaunchedEffect(selectedIndex) {
-        if (selectedIndex in 0 until itemCount) {
-            previousIndex = lastValidIndex
-            lastValidIndex = selectedIndex
-        }
-    }
 
     val pillCorner = (cornerRadius - innerPadding).coerceAtLeast(6.dp)
     val trackShape = RoundedCornerShape(cornerRadius)

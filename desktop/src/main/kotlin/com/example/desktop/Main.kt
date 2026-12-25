@@ -16,6 +16,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.example.desktop.components.ThemeRevealHost
 import com.example.desktop.theme.DesktopRadixTheme
 import java.awt.Dimension
 import javax.imageio.ImageIO
@@ -45,16 +46,18 @@ fun main() = application {
         val calculatorController = remember { DesktopCalculatorController() }
         val uiState by controller.uiState.collectAsState()
 
-        DesktopRadixTheme(
-            themeMode = uiState.themeMode,
-            themePreset = uiState.themePreset,
-            customThemeConfig = uiState.customThemeConfig
-        ) {
-            DesktopRadixScreen(
-                controller = controller,
-                calculatorController = calculatorController,
-                onRegisterKeyHandler = { handler -> windowKeyHandler = handler }
-            )
+        ThemeRevealHost {
+            DesktopRadixTheme(
+                themeMode = uiState.themeMode,
+                themePreset = uiState.themePreset,
+                customThemeConfig = uiState.customThemeConfig
+            ) {
+                DesktopRadixScreen(
+                    controller = controller,
+                    calculatorController = calculatorController,
+                    onRegisterKeyHandler = { handler -> windowKeyHandler = handler }
+                )
+            }
         }
     }
 }

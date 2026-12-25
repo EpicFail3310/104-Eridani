@@ -11,13 +11,18 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +106,7 @@ fun CalculatorOperatorBar(
                         itemCount = fxTabs.size,
                         selectedIndex = fxTabs.indexOf(selectedFxTab),
                         onSelect = { idx -> onSelectFxTab(fxTabs[idx]) },
-                        height = 32.dp,
+                        height = 30.dp,
                         cornerRadius = 9.dp,
                         innerPadding = 2.dp,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
@@ -141,29 +148,103 @@ fun CalculatorOperatorBar(
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         when (tab) {
                             FxTab.SCI -> {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FxKey("x²", { onSquareTap() }, Modifier.weight(1f))
-                                    FxKey("x³", { onCubeTap() }, Modifier.weight(1f))
-                                    FxKey("∛", { onCubeRootTap() }, Modifier.weight(1f))
-                                    FxKey("1/x", { onReciprocalTap() }, Modifier.weight(1f))
-                                    FxKey("n!", { onPostfixTap(BaseCalculatorEngine.FACTORIAL_SYMBOL) }, Modifier.weight(1f))
-                                    FxKey("π", { onConstantTap(BaseCalculatorEngine.PI_SYMBOL) }, Modifier.weight(1f))
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FxKey("±", { onNegateTap() }, Modifier.weight(1f))
-                                    FxKey("%", { onOperatorTap(CalcOperator.MOD) }, Modifier.weight(1f))
-                                    FxKey("|x|", { onFunctionTap("abs") }, Modifier.weight(1f))
-                                    FxKey("⌊x⌋", { onFunctionTap("floor") }, Modifier.weight(1f))
-                                    FxKey("⌈x⌉", { onFunctionTap("ceil") }, Modifier.weight(1f))
-                                    FxKey("Ans", { onAnsTap() }, Modifier.weight(1f), enabled = hasAnswer)
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    FxKey("sin", { onFunctionTap("sin") }, Modifier.weight(1f))
-                                    FxKey("cos", { onFunctionTap("cos") }, Modifier.weight(1f))
-                                    FxKey("tan", { onFunctionTap("tan") }, Modifier.weight(1f))
-                                    FxKey("ln", { onFunctionTap("ln") }, Modifier.weight(1f))
-                                    FxKey("log", { onFunctionTap("log") }, Modifier.weight(1f))
-                                    FxKey("log₂", { onFunctionTap("log2") }, Modifier.weight(1f))
+                                data class FxKeySpec(
+                                    val label: String,
+                                    val enabled: Boolean = true,
+                                    val onClick: () -> Unit
+                                )
+                                val sciRow1 = listOf(
+                                    FxKeySpec("x²") { onSquareTap() },
+                                    FxKeySpec("x³") { onCubeTap() },
+                                    FxKeySpec("∛") { onCubeRootTap() },
+                                    FxKeySpec("|x|") { onFunctionTap("abs") },
+                                    FxKeySpec("±") { onNegateTap() },
+                                    FxKeySpec("1/x") { onReciprocalTap() },
+                                    FxKeySpec("n!") { onPostfixTap(BaseCalculatorEngine.FACTORIAL_SYMBOL) },
+                                    FxKeySpec("%") { onOperatorTap(CalcOperator.MOD) },
+                                    FxKeySpec("π") { onConstantTap(BaseCalculatorEngine.PI_SYMBOL) }
+                                )
+                                val sciRow2 = listOf(
+                                    FxKeySpec("sin") { onFunctionTap("sin") },
+                                    FxKeySpec("cos") { onFunctionTap("cos") },
+                                    FxKeySpec("tan") { onFunctionTap("tan") },
+                                    FxKeySpec("ln") { onFunctionTap("ln") },
+                                    FxKeySpec("log") { onFunctionTap("log") },
+                                    FxKeySpec("log₂") { onFunctionTap("log2") },
+                                    FxKeySpec("⌊x⌋") { onFunctionTap("floor") },
+                                    FxKeySpec("⌈x⌉") { onFunctionTap("ceil") },
+                                    FxKeySpec("Ans", enabled = hasAnswer) { onAnsTap() }
+                                )
+                                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                    if (maxWidth >= 500.dp) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            listOf(sciRow1, sciRow2).forEach { rowItems ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    rowItems.forEach { spec ->
+                                                        FxKey(
+                                                            label = spec.label,
+                                                            onClick = spec.onClick,
+                                                            enabled = spec.enabled,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        val scrollState = rememberScrollState()
+                                        val fadeColor = MaterialTheme.colorScheme.background
+                                        Box(modifier = Modifier.fillMaxWidth()) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(scrollState),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                listOf(sciRow1, sciRow2).forEach { rowItems ->
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        rowItems.forEach { spec ->
+                                                            FxKey(
+                                                                label = spec.label,
+                                                                onClick = spec.onClick,
+                                                                enabled = spec.enabled,
+                                                                modifier = Modifier.width(52.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (scrollState.canScrollBackward) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.CenterStart)
+                                                        .width(18.dp)
+                                                        .height(65.dp)
+                                                        .background(
+                                                            Brush.horizontalGradient(
+                                                                listOf(fadeColor, Color.Transparent)
+                                                            )
+                                                        )
+                                                )
+                                            }
+                                            if (scrollState.canScrollForward) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.CenterEnd)
+                                                        .width(22.dp)
+                                                        .height(65.dp)
+                                                        .background(
+                                                            Brush.horizontalGradient(
+                                                                listOf(Color.Transparent, fadeColor)
+                                                            )
+                                                        )
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -233,7 +314,7 @@ private fun AngleModeTogglePill(
         shape = RoundedCornerShape(9.dp),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
-        modifier = modifier.height(32.dp)
+        modifier = modifier.height(30.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -342,7 +423,7 @@ private fun FxKey(
             1.dp,
             if (enabled) extendedColors.cardBorder.copy(alpha = 0.65f) else extendedColors.cardBorder.copy(alpha = 0.25f)
         ),
-        modifier = modifier.height(32.dp)
+        modifier = modifier.height(31.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(

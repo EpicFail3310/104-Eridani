@@ -266,6 +266,24 @@ class BaseCalculatorEngineTest {
     }
 
     @Test
+    fun `wraps trailing operand for abs, floor, and ceil while keeping prefix mode otherwise`() {
+        assertEquals("abs(", BaseCalculatorEngine.wrapOrAppendFunction("", "abs", 10))
+        assertEquals("2+abs(", BaseCalculatorEngine.wrapOrAppendFunction("2+", "abs", 10))
+        assertEquals("abs(-5)", BaseCalculatorEngine.wrapOrAppendFunction("-5", "abs", 10))
+        assertEquals("5", (BaseCalculatorEngine.evaluate("abs(-5)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("2+abs(-5)", BaseCalculatorEngine.wrapOrAppendFunction("2+-5", "abs", 10))
+        assertEquals("7", (BaseCalculatorEngine.evaluate("2+abs(-5)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("abs(3-9)", BaseCalculatorEngine.wrapOrAppendFunction("(3-9)", "abs", 10))
+        assertEquals("6", (BaseCalculatorEngine.evaluate("abs(3-9)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("A", (BaseCalculatorEngine.evaluate("abs(-A)", 16) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("floor(-3.2)", BaseCalculatorEngine.wrapOrAppendFunction("-3.2", "floor", 10))
+        assertEquals("-4", (BaseCalculatorEngine.evaluate("floor(-3.2)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("ceil(3.2)", BaseCalculatorEngine.wrapOrAppendFunction("3.2", "ceil", 10))
+        assertEquals("4", (BaseCalculatorEngine.evaluate("ceil(3.2)", 10) as CalcEvalResult.Success).formattedQuotient)
+        assertEquals("2sin(", BaseCalculatorEngine.wrapOrAppendFunction("2", "sin", 10))
+    }
+
+    @Test
     fun `parses editable segments with exact source indices and steps cursor over tokens`() {
         val expr = "3/5+2^3+⁴√16"
         val segs = BaseCalculatorEngine.parseEditableSegments(expr, 10)

@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,6 +37,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -174,19 +180,23 @@ fun ThemePresetGallery(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEach { pair ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     pair.forEach { preset ->
                         if (preset == null) {
                             DeviceThemeCard(
                                 supportsDynamicColor = supportsDynamicColor,
+                                isDark = isDark,
                                 selected = effectiveDynamic,
                                 onClick = {
                                     if (supportsDynamicColor) onSelectDynamicColor()
                                 },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .testTag("theme_preset_device")
                             )
                         } else {
@@ -200,6 +210,7 @@ fun ThemePresetGallery(
                                 onClick = { onSelectPreset(preset) },
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight()
                                     .testTag("theme_preset_${preset.id}")
                             )
                         }
@@ -252,7 +263,9 @@ private fun ThemePresetCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -318,7 +331,7 @@ private fun ThemePresetCard(
                     text = preset.inspiration,
                     style = MaterialTheme.typography.labelSmall,
                     color = mutedColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -329,22 +342,27 @@ private fun ThemePresetCard(
 @Composable
 private fun DeviceThemeCard(
     supportsDynamicColor: Boolean,
+    isDark: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val extendedColors = LocalRadixColors.current
-    val bgColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.surface
+    val context = LocalContext.current
+    val dynamicScheme = remember(supportsDynamicColor, isDark, context) {
+        if (supportsDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            null
+        }
     }
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val accentColor = MaterialTheme.colorScheme.tertiary
-    val surfaceColor = MaterialTheme.colorScheme.surfaceVariant
-    val inkColor = MaterialTheme.colorScheme.onSurface
-    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val borderColor = if (selected) primaryColor else extendedColors.cardBorder
+    val previewScheme = dynamicScheme ?: MaterialTheme.colorScheme
+    val bgColor = previewScheme.background
+    val primaryColor = previewScheme.primary
+    val accentColor = previewScheme.tertiary
+    val surfaceColor = previewScheme.surfaceVariant
+    val inkColor = previewScheme.onBackground
+    val mutedColor = previewScheme.onSurfaceVariant
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else previewScheme.outlineVariant
 
     Surface(
         onClick = onClick,
@@ -359,7 +377,9 @@ private fun DeviceThemeCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -399,7 +419,7 @@ private fun DeviceThemeCard(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
                             modifier = Modifier.size(13.dp),
-                            tint = MaterialTheme.colorScheme.onPrimary
+                            tint = previewScheme.onPrimary
                         )
                     }
                 }
@@ -421,7 +441,7 @@ private fun DeviceThemeCard(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = mutedColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
