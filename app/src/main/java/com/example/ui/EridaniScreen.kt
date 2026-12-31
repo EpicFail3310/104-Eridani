@@ -94,11 +94,14 @@ import com.example.domain.CalcOperator
 import com.example.ui.components.AnimatedMorphDigits
 import com.example.ui.components.BasePickerSheet
 import com.example.ui.components.EridianGlyph
+import com.example.ui.components.LocalIsThemeRevealSnapshot
 import com.example.ui.components.LocalThemeRevealController
 import com.example.ui.components.LongEridianGrid
 import com.example.ui.components.RadixKeypad
 import com.example.ui.components.SlidingSegmentedBar
 import com.example.ui.components.rememberDigitSlotSize
+import com.example.domain.CustomThemeConfig
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
 import com.example.ui.theme.OxaniumFontFamily
@@ -108,6 +111,10 @@ import kotlinx.coroutines.launch
 fun RadixScreen(
     viewModel: RadixViewModel,
     calculatorViewModel: BaseCalculatorViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    displayThemeMode: AppThemeMode? = null,
+    displayThemePreset: AppThemePreset? = null,
+    displayCustomThemeConfig: CustomThemeConfig? = null,
+    displayUseDynamicColor: Boolean? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -116,21 +123,24 @@ fun RadixScreen(
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val themeReveal = LocalThemeRevealController.current
+    val isRevealSnapshot = LocalIsThemeRevealSnapshot.current
     val copiedMessage = stringResource(R.string.copied_feedback)
 
-    LaunchedEffect(uiState.statusNotice) {
-        val notice = uiState.statusNotice
-        if (!notice.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(notice)
-            viewModel.clearStatusNotice()
+    if (!isRevealSnapshot) {
+        LaunchedEffect(uiState.statusNotice) {
+            val notice = uiState.statusNotice
+            if (!notice.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(notice)
+                viewModel.clearStatusNotice()
+            }
         }
-    }
 
-    LaunchedEffect(calcState.statusNotice) {
-        val notice = calcState.statusNotice
-        if (!notice.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(notice)
-            calculatorViewModel.clearStatusNotice()
+        LaunchedEffect(calcState.statusNotice) {
+            val notice = calcState.statusNotice
+            if (!notice.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(notice)
+                calculatorViewModel.clearStatusNotice()
+            }
         }
     }
 
@@ -485,10 +495,11 @@ fun RadixScreen(
         ) {
             SettingsScreen(
                 selectedTab = uiState.selectedSettingsTab,
-                useDynamicColor = uiState.useDynamicColor,
-                themeMode = uiState.themeMode,
-                themePreset = uiState.themePreset,
-                customThemeConfig = uiState.customThemeConfig,
+                useDynamicColor = displayUseDynamicColor ?: uiState.useDynamicColor,
+                themeMode = displayThemeMode ?: uiState.themeMode,
+                themePreset = displayThemePreset ?: uiState.themePreset,
+                customThemeConfig = displayCustomThemeConfig ?: uiState.customThemeConfig,
+                showCustomEditor = uiState.themePreset == AppThemePreset.CUSTOM,
                 speedConfig = uiState.speedConfig,
                 canReplay = uiState.inputText.isNotEmpty(),
                 onSelectTab = viewModel::onSelectSettingsTab,

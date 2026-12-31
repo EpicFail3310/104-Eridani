@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import com.example.desktop.components.SlidingSegmentedBar
 import com.example.desktop.components.SpeedSettingsSection
 import com.example.desktop.components.ThemePresetGallery
+import com.example.desktop.components.rememberRevealScrollState
+import com.example.desktop.components.revealSyncedVerticalScroll
 import com.example.desktop.theme.JetBrainsMonoFontFamily
 import com.example.desktop.theme.LocalRadixColors
 import com.example.domain.AppThemePreset
@@ -65,6 +67,7 @@ fun SettingsScreen(
     themeMode: DesktopThemeMode,
     themePreset: AppThemePreset,
     customThemeConfig: CustomThemeConfig,
+    showCustomEditor: Boolean = themePreset == AppThemePreset.CUSTOM,
     speedConfig: MorphSpeedConfig,
     canReplay: Boolean,
     onSelectTab: (SettingsTab) -> Unit,
@@ -169,11 +172,12 @@ fun SettingsScreen(
                     animationSpec = tween(durationMillis = 180),
                     label = "settingsTabContent"
                 ) { activeTab ->
+                    val tabScrollState = rememberRevealScrollState("settings_${activeTab.name}")
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 640.dp)
-                            .verticalScroll(rememberScrollState())
+                            .revealSyncedVerticalScroll(tabScrollState)
                             .padding(horizontal = 20.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
@@ -191,6 +195,7 @@ fun SettingsScreen(
                                     selectedPreset = themePreset,
                                     themeMode = themeMode,
                                     customConfig = customThemeConfig,
+                                    showCustomEditor = showCustomEditor,
                                     onSelectPreset = onSelectThemePreset,
                                     onUpdateCustomConfig = onUpdateCustomTheme,
                                     onResetCustomConfig = onResetCustomTheme

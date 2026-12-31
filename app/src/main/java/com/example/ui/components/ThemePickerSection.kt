@@ -147,6 +147,7 @@ fun ThemePresetGallery(
     supportsDynamicColor: Boolean,
     themeMode: AppThemeMode,
     customConfig: CustomThemeConfig,
+    showCustomEditor: Boolean = selectedPreset == AppThemePreset.CUSTOM,
     onSelectPreset: (AppThemePreset) -> Unit,
     onSelectDynamicColor: () -> Unit,
     onUpdateCustomConfig: (CustomThemeConfig) -> Unit,
@@ -224,7 +225,7 @@ fun ThemePresetGallery(
             }
         }
 
-        AnimatedVisibility(visible = selectedPreset == AppThemePreset.CUSTOM) {
+        AnimatedVisibility(visible = showCustomEditor) {
             CustomThemeEditorCard(
                 config = customConfig,
                 isDark = isDark,

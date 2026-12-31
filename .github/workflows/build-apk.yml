@@ -40,7 +40,12 @@ jobs:
       - name: Build APK
         run: |
           VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
-          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            PATCH=$((GITHUB_RUN_NUMBER > 20 ? GITHUB_RUN_NUMBER - 20 : 0))
+            VERSION_NAME="1.1.${PATCH}"
+          fi
           gradle assembleDebug -PradixVersionCode="${VERSION_CODE}" -PradixVersionName="${VERSION_NAME}"
 
       - name: Prepare APK for Release
@@ -57,10 +62,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="build-${GITHUB_RUN_NUMBER}"
+            PATCH=$((GITHUB_RUN_NUMBER > 20 ? GITHUB_RUN_NUMBER - 20 : 0))
+            VERSION_NAME="1.1.${PATCH}"
+            TAG="v${VERSION_NAME}"
           fi
 
           if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
@@ -69,7 +78,7 @@ jobs:
             gh release create "$TAG" 104-Eridani.apk \
               --repo "$GH_REPO" \
               --title "104 Eridani $TAG" \
-              --notes "Automated build v1.0.${GITHUB_RUN_NUMBER} (versionCode $((100 + GITHUB_RUN_NUMBER))) from commit ${GITHUB_SHA::7}. Includes Android APK and PC desktop builds (Windows, Linux)." \
+              --notes "Automated build v${VERSION_NAME} (versionCode ${VERSION_CODE}) from commit ${GITHUB_SHA::7}. Includes Android APK and PC desktop builds (Windows, Linux)." \
               --latest
           fi
 
@@ -98,7 +107,8 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            PATCH=$((GITHUB_RUN_NUMBER > 20 ? GITHUB_RUN_NUMBER - 20 : 0))
+            echo "name=1.1.${PATCH}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Windows portable app
@@ -164,7 +174,8 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             echo "name=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
-            echo "name=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            PATCH=$((GITHUB_RUN_NUMBER > 20 ? GITHUB_RUN_NUMBER - 20 : 0))
+            echo "name=1.1.${PATCH}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Linux portable app
@@ -227,10 +238,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="build-${GITHUB_RUN_NUMBER}"
+            PATCH=$((GITHUB_RUN_NUMBER > 20 ? GITHUB_RUN_NUMBER - 20 : 0))
+            VERSION_NAME="1.1.${PATCH}"
+            TAG="v${VERSION_NAME}"
           fi
 
           FILES=(release-assets/*)
@@ -240,6 +255,6 @@ jobs:
             gh release create "$TAG" "${FILES[@]}" \
               --repo "$GH_REPO" \
               --title "104 Eridani $TAG" \
-              --notes "Automated build v1.0.${GITHUB_RUN_NUMBER} (build $((100 + GITHUB_RUN_NUMBER))) from commit ${GITHUB_SHA::7}. Includes PC desktop builds (Windows, Linux)." \
+              --notes "Automated build v${VERSION_NAME} (build ${VERSION_CODE}) from commit ${GITHUB_SHA::7}. Includes PC desktop builds (Windows, Linux)." \
               --latest
           fi

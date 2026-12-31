@@ -60,10 +60,13 @@ import com.example.domain.CustomThemeConfig
 import com.example.domain.DelayPreset
 import com.example.domain.MorphSpeedConfig
 import com.example.domain.SpeedPreset
+import com.example.ui.components.LocalIsThemeRevealSnapshot
 import com.example.ui.components.SlidingSegmentedBar
 import com.example.ui.components.SpeedSettingsSection
 import com.example.ui.components.ThemeModeSelectorCard
 import com.example.ui.components.ThemePresetGallery
+import com.example.ui.components.rememberRevealScrollState
+import com.example.ui.components.revealSyncedVerticalScroll
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalRadixColors
@@ -75,6 +78,7 @@ fun SettingsScreen(
     themeMode: AppThemeMode,
     themePreset: AppThemePreset,
     customThemeConfig: CustomThemeConfig,
+    showCustomEditor: Boolean = themePreset == AppThemePreset.CUSTOM,
     speedConfig: MorphSpeedConfig,
     canReplay: Boolean,
     onSelectTab: (SettingsTab) -> Unit,
@@ -92,7 +96,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onBack)
+    val isSnapshot = LocalIsThemeRevealSnapshot.current
+    BackHandler(enabled = !isSnapshot, onBack = onBack)
 
     val extendedColors = LocalRadixColors.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -192,11 +197,12 @@ fun SettingsScreen(
                     animationSpec = tween(durationMillis = 180),
                     label = "settingsTabContent"
                 ) { activeTab ->
+                    val tabScrollState = rememberRevealScrollState("settings_${activeTab.name}")
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 640.dp)
-                            .verticalScroll(rememberScrollState())
+                            .revealSyncedVerticalScroll(tabScrollState)
                             .padding(horizontal = 16.dp, vertical = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -220,6 +226,7 @@ fun SettingsScreen(
                                     supportsDynamicColor = supportsDynamicColor,
                                     themeMode = themeMode,
                                     customConfig = customThemeConfig,
+                                    showCustomEditor = showCustomEditor,
                                     onSelectPreset = onSelectThemePreset,
                                     onSelectDynamicColor = onSelectDynamicColor,
                                     onUpdateCustomConfig = onUpdateCustomTheme,

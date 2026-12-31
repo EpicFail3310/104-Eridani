@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import com.example.desktop.components.AnimatedMorphDigits
 import com.example.desktop.components.BasePickerDialog
 import com.example.desktop.components.EridianGlyph
+import com.example.desktop.components.LocalIsThemeRevealSnapshot
 import com.example.desktop.components.LocalThemeRevealController
 import com.example.desktop.components.LongEridianGrid
 import com.example.desktop.components.RadixKeypad
@@ -99,14 +100,19 @@ import com.example.desktop.components.rememberDigitSlotSize
 import com.example.desktop.theme.JetBrainsMonoFontFamily
 import com.example.desktop.theme.LocalRadixColors
 import com.example.desktop.theme.OxaniumFontFamily
+import com.example.domain.AppThemePreset
 import com.example.domain.BaseConverter
 import com.example.domain.CalcOperator
+import com.example.domain.CustomThemeConfig
 import kotlinx.coroutines.launch
 
 @Composable
 fun DesktopRadixScreen(
     controller: DesktopRadixController,
     calculatorController: DesktopCalculatorController = remember { DesktopCalculatorController() },
+    displayThemeMode: DesktopThemeMode? = null,
+    displayThemePreset: AppThemePreset? = null,
+    displayCustomThemeConfig: CustomThemeConfig? = null,
     onRegisterKeyHandler: ((KeyEvent) -> Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -116,20 +122,23 @@ fun DesktopRadixScreen(
     val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val themeReveal = LocalThemeRevealController.current
+    val isRevealSnapshot = LocalIsThemeRevealSnapshot.current
 
-    LaunchedEffect(uiState.statusNotice) {
-        val notice = uiState.statusNotice
-        if (!notice.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(notice)
-            controller.clearStatusNotice()
+    if (!isRevealSnapshot) {
+        LaunchedEffect(uiState.statusNotice) {
+            val notice = uiState.statusNotice
+            if (!notice.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(notice)
+                controller.clearStatusNotice()
+            }
         }
-    }
 
-    LaunchedEffect(calcState.statusNotice) {
-        val notice = calcState.statusNotice
-        if (!notice.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(notice)
-            calculatorController.clearStatusNotice()
+        LaunchedEffect(calcState.statusNotice) {
+            val notice = calcState.statusNotice
+            if (!notice.isNullOrBlank()) {
+                snackbarHostState.showSnackbar(notice)
+                calculatorController.clearStatusNotice()
+            }
         }
     }
 
@@ -357,9 +366,11 @@ fun DesktopRadixScreen(
         }
     }
 
-    DisposableEffect(onRegisterKeyHandler) {
-        onRegisterKeyHandler { event -> currentKeyHandler(event) }
-        onDispose { onRegisterKeyHandler { false } }
+    if (!isRevealSnapshot) {
+        DisposableEffect(onRegisterKeyHandler) {
+            onRegisterKeyHandler { event -> currentKeyHandler(event) }
+            onDispose { onRegisterKeyHandler { false } }
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -570,9 +581,10 @@ fun DesktopRadixScreen(
         ) {
             SettingsScreen(
                 selectedTab = uiState.selectedSettingsTab,
-                themeMode = uiState.themeMode,
-                themePreset = uiState.themePreset,
-                customThemeConfig = uiState.customThemeConfig,
+                themeMode = displayThemeMode ?: uiState.themeMode,
+                themePreset = displayThemePreset ?: uiState.themePreset,
+                customThemeConfig = displayCustomThemeConfig ?: uiState.customThemeConfig,
+                showCustomEditor = uiState.themePreset == AppThemePreset.CUSTOM,
                 speedConfig = uiState.speedConfig,
                 canReplay = uiState.inputText.isNotEmpty(),
                 onSelectTab = controller::onSelectSettingsTab,

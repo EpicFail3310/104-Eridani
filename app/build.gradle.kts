@@ -17,7 +17,7 @@ android {
     minSdk = 24
     targetSdk = 36
     versionCode = providers.gradleProperty("radixVersionCode").orNull?.toIntOrNull() ?: 2
-    versionName = providers.gradleProperty("radixVersionName").orNull ?: "1.1"
+    versionName = providers.gradleProperty("radixVersionName").orNull ?: "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

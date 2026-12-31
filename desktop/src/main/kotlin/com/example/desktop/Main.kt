@@ -18,8 +18,16 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.example.desktop.components.ThemeRevealHost
 import com.example.desktop.theme.DesktopRadixTheme
+import com.example.domain.AppThemePreset
+import com.example.domain.CustomThemeConfig
 import java.awt.Dimension
 import javax.imageio.ImageIO
+
+private data class DesktopThemeSnapshot(
+    val themeMode: DesktopThemeMode,
+    val themePreset: AppThemePreset,
+    val customThemeConfig: CustomThemeConfig
+)
 
 fun main() = application {
     val windowState = rememberWindowState(
@@ -45,16 +53,24 @@ fun main() = application {
         val controller = remember(scope) { DesktopRadixController(scope = scope) }
         val calculatorController = remember { DesktopCalculatorController() }
         val uiState by controller.uiState.collectAsState()
+        val themeSnapshot = DesktopThemeSnapshot(
+            themeMode = uiState.themeMode,
+            themePreset = uiState.themePreset,
+            customThemeConfig = uiState.customThemeConfig
+        )
 
-        ThemeRevealHost {
+        ThemeRevealHost(currentTheme = themeSnapshot) { theme ->
             DesktopRadixTheme(
-                themeMode = uiState.themeMode,
-                themePreset = uiState.themePreset,
-                customThemeConfig = uiState.customThemeConfig
+                themeMode = theme.themeMode,
+                themePreset = theme.themePreset,
+                customThemeConfig = theme.customThemeConfig
             ) {
                 DesktopRadixScreen(
                     controller = controller,
                     calculatorController = calculatorController,
+                    displayThemeMode = theme.themeMode,
+                    displayThemePreset = theme.themePreset,
+                    displayCustomThemeConfig = theme.customThemeConfig,
                     onRegisterKeyHandler = { handler -> windowKeyHandler = handler }
                 )
             }

@@ -63,6 +63,7 @@ fun ThemePresetGallery(
     selectedPreset: AppThemePreset,
     themeMode: DesktopThemeMode,
     customConfig: CustomThemeConfig,
+    showCustomEditor: Boolean = selectedPreset == AppThemePreset.CUSTOM,
     onSelectPreset: (AppThemePreset) -> Unit,
     onUpdateCustomConfig: (CustomThemeConfig) -> Unit,
     onResetCustomConfig: () -> Unit,
@@ -120,7 +121,7 @@ fun ThemePresetGallery(
             }
         }
 
-        AnimatedVisibility(visible = selectedPreset == AppThemePreset.CUSTOM) {
+        AnimatedVisibility(visible = showCustomEditor) {
             CustomThemeEditorCard(
                 config = customConfig,
                 isDark = isDark,
