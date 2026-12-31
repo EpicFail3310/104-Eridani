@@ -219,5 +219,34 @@ class DesktopControllerTest {
         assertEquals("1+3", calc.uiState.value.expression)
         assertEquals("4", (calc.uiState.value.evalResult as CalcEvalResult.Success).formattedQuotient)
     }
+
+    @Test
+    fun `calculator reuses irrational history entries and preserves suffix on paste`() {
+        val calc = DesktopCalculatorController()
+        calc.onSqrtTap()
+        calc.onDigitTap('2')
+        calc.onEquals()
+        val entry = calc.uiState.value.history.first()
+        assertTrue(entry.result.startsWith("≈ "))
+        assertTrue(!entry.plainResult.startsWith("≈"))
+
+        calc.onClear()
+        calc.onUseHistoryEntry(entry)
+        assertTrue(calc.uiState.value.evalResult is CalcEvalResult.Success)
+
+        // Switching base also works cleanly when reusing irrational history entry
+        calc.onSelectBase(16)
+        calc.onUseHistoryEntry(entry)
+        assertTrue(calc.uiState.value.evalResult is CalcEvalResult.Success)
+        assertTrue(!calc.uiState.value.expression.contains('≈'))
+        assertTrue(!calc.uiState.value.expression.contains('…'))
+
+        // Mid-expression paste clamps inserted chunk instead of slicing suffix
+        calc.onClear()
+        calc.onPaste("1+2")
+        calc.onSetCursorIndex(1)
+        calc.onPaste("9".repeat(200))
+        assertTrue(calc.uiState.value.expression.endsWith("+2"))
+    }
 }
 

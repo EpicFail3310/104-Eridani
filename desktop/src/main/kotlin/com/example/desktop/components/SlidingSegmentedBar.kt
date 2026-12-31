@@ -2,7 +2,6 @@ package com.example.desktop.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -40,6 +39,9 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Horizontal segmented control with a liquid-elastic spring-animated sliding pill indicator.
+ *
+ * Animates normalized slot indices rather than Dp offsets so window resizes, DPI changes,
+ * and theme recompositions never trigger spurious spring motion or Skiko shadow glitches.
  */
 @Composable
 fun SlidingSegmentedBar(
@@ -63,10 +65,10 @@ fun SlidingSegmentedBar(
     if (itemCount <= 0) return
 
     val hasSelection = selectedIndex in 0 until itemCount
-    var lastValidIndex by remember {
+    var lastValidIndex by remember(itemCount) {
         mutableIntStateOf(if (hasSelection) selectedIndex else 0)
     }
-    var movingRight by remember { mutableStateOf(true) }
+    var movingRight by remember(itemCount) { mutableStateOf(true) }
 
     if (hasSelection && selectedIndex != lastValidIndex) {
         movingRight = selectedIndex > lastValidIndex
@@ -93,14 +95,28 @@ fun SlidingSegmentedBar(
         label = "slidingPillScale"
     )
 
-    val leadingSpring = spring<Dp>(
+    val startSpring = spring<Float>(
         dampingRatio = if (movingRight) 0.78f else 0.68f,
         stiffness = if (movingRight) Spring.StiffnessMediumLow else Spring.StiffnessMedium
     )
-    val trailingSpring = spring<Dp>(
+    val endSpring = spring<Float>(
         dampingRatio = if (movingRight) 0.68f else 0.78f,
         stiffness = if (movingRight) Spring.StiffnessMedium else Spring.StiffnessMediumLow
     )
+
+    val animatedStartSlot by animateFloatAsState(
+        targetValue = targetIndex.toFloat(),
+        animationSpec = startSpring,
+        label = "slidingPillStartSlot"
+    )
+    val animatedEndSlot by animateFloatAsState(
+        targetValue = targetIndex.toFloat() + 1f,
+        animationSpec = endSpring,
+        label = "slidingPillEndSlot"
+    )
+
+    val minSlot = minOf(animatedStartSlot, animatedEndSlot)
+    val spanSlots = (maxOf(animatedStartSlot, animatedEndSlot) - minSlot).coerceAtLeast(0.65f)
 
     BoxWithConstraints(
         modifier = modifier
@@ -118,24 +134,10 @@ fun SlidingSegmentedBar(
             .padding(innerPadding)
     ) {
         val segmentWidth = maxWidth / itemCount
-        val targetStart = segmentWidth * targetIndex
-        val targetEnd = targetStart + segmentWidth
+        val pillLeft = segmentWidth * minSlot
+        val pillWidth = segmentWidth * spanSlots
 
-        val animatedStart by animateDpAsState(
-            targetValue = targetStart,
-            animationSpec = leadingSpring,
-            label = "slidingPillStart"
-        )
-        val animatedEnd by animateDpAsState(
-            targetValue = targetEnd,
-            animationSpec = trailingSpring,
-            label = "slidingPillEnd"
-        )
-
-        val pillLeft = minOf(animatedStart, animatedEnd)
-        val pillWidth = (maxOf(animatedStart, animatedEnd) - pillLeft).coerceAtLeast(segmentWidth * 0.65f)
-
-        if (showDividers && itemCount > 1) {
+        if (maxWidth > 0.dp && showDividers && itemCount > 1) {
             for (i in 1 until itemCount) {
                 val dividerVisible = !hasSelection || (selectedIndex != i && selectedIndex != i - 1)
                 val dividerAlpha by animateFloatAsState(
@@ -157,7 +159,7 @@ fun SlidingSegmentedBar(
             }
         }
 
-        if (indicatorAlpha > 0.01f) {
+        if (maxWidth > 0.dp && indicatorAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .offset(x = pillLeft)
@@ -169,7 +171,7 @@ fun SlidingSegmentedBar(
                         scaleY = indicatorScale
                     }
                     .then(
-                        if (indicatorElevation > 0.dp && indicatorAlpha > 0.5f) {
+                        if (indicatorElevation > 0.dp) {
                             Modifier.shadow(
                                 elevation = indicatorElevation,
                                 shape = pillShape,

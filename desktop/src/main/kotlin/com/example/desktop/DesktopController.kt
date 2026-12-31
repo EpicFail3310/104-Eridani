@@ -479,7 +479,7 @@ class DesktopRadixController(
     fun onSpeedProgressChange(progress: Float) {
         val current = _uiState.value
         val nextConfig = current.speedConfig.copy(cyclingProgress = progress)
-        savePrefs(current.copy(speedConfig = nextConfig))
+        savePrefs(current.copy(speedConfig = nextConfig), flush = false)
         _uiState.update { it.copy(speedConfig = nextConfig) }
     }
 
@@ -496,11 +496,12 @@ class DesktopRadixController(
     fun onDelayChange(delayMs: Long) {
         val current = _uiState.value
         val nextConfig = current.speedConfig.copy(delayAfterInputMs = delayMs)
-        savePrefs(current.copy(speedConfig = nextConfig))
+        savePrefs(current.copy(speedConfig = nextConfig), flush = false)
         _uiState.update { it.copy(speedConfig = nextConfig) }
     }
 
     fun onSpeedOrDelayChangeFinished() {
+        savePrefs(_uiState.value, flush = true)
         if (_uiState.value.inputText.isNotEmpty()) {
             replayAnimation()
         }
@@ -522,7 +523,7 @@ class DesktopRadixController(
         _uiState.update { it.copy(statusNotice = null) }
     }
 
-    private fun savePrefs(state: RadixUiState) {
+    private fun savePrefs(state: RadixUiState, flush: Boolean = true) {
         prefs.save(
             sourceBase = state.sourceBase,
             targetBase = state.targetBase,
@@ -532,7 +533,8 @@ class DesktopRadixController(
             themeMode = state.themeMode,
             isQwertyBase36 = state.isQwertyBase36,
             themePreset = state.themePreset,
-            customThemeConfig = state.customThemeConfig
+            customThemeConfig = state.customThemeConfig,
+            flush = flush
         )
     }
 

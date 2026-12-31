@@ -5,6 +5,8 @@ import com.example.domain.BaseConverter
 import com.example.domain.CustomThemeConfig
 import com.example.domain.MorphSpeedConfig
 import com.example.domain.SpeedPreset
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.prefs.Preferences
 
 enum class DesktopThemeMode {
@@ -32,12 +34,17 @@ interface RadixPreferences {
         themeMode: DesktopThemeMode,
         isQwertyBase36: Boolean,
         themePreset: AppThemePreset = getThemePreset(),
-        customThemeConfig: CustomThemeConfig = getCustomThemeConfig()
+        customThemeConfig: CustomThemeConfig = getCustomThemeConfig(),
+        flush: Boolean = true
     )
 }
 
 class JavaRadixPreferences : RadixPreferences {
     private val prefs: Preferences = Preferences.userRoot().node("com/aistudio/eridani104")
+    private val flushPending = AtomicBoolean(false)
+    private val flushExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "radix-prefs-flush").apply { isDaemon = true }
+    }
 
     override fun getSourceBase(default: Int): Int =
         prefs.getInt(KEY_SOURCE_BASE, default).coerceIn(BaseConverter.MIN_BASE, BaseConverter.MAX_BASE)
@@ -84,7 +91,8 @@ class JavaRadixPreferences : RadixPreferences {
         themeMode: DesktopThemeMode,
         isQwertyBase36: Boolean,
         themePreset: AppThemePreset,
-        customThemeConfig: CustomThemeConfig
+        customThemeConfig: CustomThemeConfig,
+        flush: Boolean
     ) {
         prefs.putInt(KEY_SOURCE_BASE, sourceBase)
         prefs.putInt(KEY_TARGET_BASE, targetBase)
@@ -100,7 +108,12 @@ class JavaRadixPreferences : RadixPreferences {
         prefs.putLong(KEY_CUSTOM_ACCENT, customThemeConfig.accentArgb)
         prefs.putLong(KEY_CUSTOM_BACKGROUND, customThemeConfig.backgroundArgb)
         prefs.putBoolean(KEY_QWERTY_BASE36, isQwertyBase36)
-        runCatching { prefs.flush() }
+        if (flush && flushPending.compareAndSet(false, true)) {
+            flushExecutor.execute {
+                flushPending.set(false)
+                runCatching { prefs.flush() }
+            }
+        }
     }
 
     private companion object {
@@ -147,7 +160,8 @@ class InMemoryRadixPreferences(
         themeMode: DesktopThemeMode,
         isQwertyBase36: Boolean,
         themePreset: AppThemePreset,
-        customThemeConfig: CustomThemeConfig
+        customThemeConfig: CustomThemeConfig,
+        flush: Boolean
     ) {
         this.source = sourceBase
         this.target = targetBase

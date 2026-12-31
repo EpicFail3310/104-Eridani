@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -81,20 +84,23 @@ fun CalculatorOperatorBar(
     val extendedColors = LocalRadixColors.current
     val fxTabs = listOf(FxTab.SCI, FxTab.BIT)
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         // Open, borderless collapsible functions panel separated by a hairline divider
         AnimatedVisibility(
             visible = isFxExpanded,
-            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(tween(180)),
-            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(tween(140))
+            enter = expandVertically(
+                expandFrom = Alignment.Bottom,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            ) + fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Bottom,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(durationMillis = 140, easing = FastOutSlowInEasing))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 2.dp)
+                    .padding(bottom = 6.dp)
                     .testTag("calc_fx_panel"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -214,7 +220,11 @@ fun CalculatorOperatorBar(
                                     } else {
                                         val scrollState = rememberScrollState()
                                         val fadeColor = MaterialTheme.colorScheme.background
-                                        Box(modifier = Modifier.fillMaxWidth()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(IntrinsicSize.Min)
+                                        ) {
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -241,7 +251,7 @@ fun CalculatorOperatorBar(
                                                     modifier = Modifier
                                                         .align(Alignment.CenterStart)
                                                         .width(18.dp)
-                                                        .height(65.dp)
+                                                        .fillMaxHeight()
                                                         .background(
                                                             Brush.horizontalGradient(
                                                                 listOf(fadeColor, Color.Transparent)
@@ -254,7 +264,7 @@ fun CalculatorOperatorBar(
                                                     modifier = Modifier
                                                         .align(Alignment.CenterEnd)
                                                         .width(22.dp)
-                                                        .height(65.dp)
+                                                        .fillMaxHeight()
                                                         .background(
                                                             Brush.horizontalGradient(
                                                                 listOf(Color.Transparent, fadeColor)
@@ -295,7 +305,9 @@ fun CalculatorOperatorBar(
 
         // Core Row 1: +, −, ×, /, √, fx
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             listOf(

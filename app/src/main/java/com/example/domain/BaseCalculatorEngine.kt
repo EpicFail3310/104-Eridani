@@ -5,9 +5,11 @@ import java.math.BigInteger
 import java.math.MathContext
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.tan
@@ -286,7 +288,8 @@ data class CalcHistoryEntry(
     val result: String,
     val decimalResult: String,
     val isEridian: Boolean = false,
-    val exactFraction: String? = null
+    val exactFraction: String? = null,
+    val plainResult: String = result
 )
 
 object BaseCalculatorEngine {
@@ -299,6 +302,7 @@ object BaseCalculatorEngine {
     private const val MAX_FRACTION_DIGITS = 16
     private const val PLAIN_COPY_FRACTION_DIGITS = 12
     private const val MIN_ROOT_SCALE_BITS = 100
+    private const val MAX_ROOT_SCALE_PRODUCT_BITS = 1536L
 
     const val SQRT_SYMBOL: Char = '√'
     const val CBRT_SYMBOL: Char = '∛'
@@ -1864,11 +1868,33 @@ object BaseCalculatorEngine {
             scale = bigBase.pow(scaleDigits)
         }
 
+        // Guard against astronomical BigInteger allocations for high-degree roots (e.g. 64√x in Base 36)
+        if (scale.bitLength().toLong() * n.toLong() > MAX_ROOT_SCALE_PRODUCT_BITS) {
+            val absDouble = value.abs().toDouble()
+            val rootDouble = if (absDouble.isFinite() && absDouble > 0.0) {
+                absDouble.pow(1.0 / n.toDouble())
+            } else {
+                val logAbsNum = lnBigInteger(absNum)
+                val logDen = lnBigInteger(den)
+                exp((logAbsNum - logDen) / n.toDouble())
+            }
+            val signedDouble = if (isNeg) -rootDouble else rootDouble
+            return EvalValue(Rational.fromDouble(signedDouble), isIrrational = true)
+        }
+
         val scalePowN = scale.pow(n)
         val scaledInteger = absNum.multiply(scalePowN).divide(den)
         val approxNum = integerNthRootFloor(scaledInteger, n)
         val signedApprox = if (isNeg) approxNum.negate() else approxNum
         return EvalValue(Rational.of(signedApprox, scale), isIrrational = true)
+    }
+
+    private fun lnBigInteger(value: BigInteger): Double {
+        val bits = value.bitLength()
+        if (bits <= 1000) return ln(value.toDouble())
+        val shift = bits - 53
+        val top = value.shiftRight(shift).toDouble()
+        return ln(top) + shift * ln(2.0)
     }
 
     private fun exactNthRoot(value: BigInteger, n: Int): BigInteger? {

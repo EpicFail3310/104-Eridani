@@ -311,5 +311,18 @@ class BaseCalculatorEngineTest {
         assertEquals(10, BaseCalculatorEngine.stepCursorRight(fnExpr, 8))
         assertEquals(8, BaseCalculatorEngine.stepCursorLeft(fnExpr, 10))
     }
+
+    @Test
+    fun `computes high-degree irrational roots in large bases without hanging`() {
+        val start = System.currentTimeMillis()
+        val result = BaseCalculatorEngine.evaluate("⁶⁴√2", 36)
+        val elapsedMs = System.currentTimeMillis() - start
+        assertTrue("Expected fast evaluation (<2000ms), got ${elapsedMs}ms", elapsedMs < 2000L)
+        assertTrue(result is CalcEvalResult.Success)
+        val ok = result as CalcEvalResult.Success
+        assertTrue(ok.isIrrational)
+        val expected = Math.pow(2.0, 1.0 / 64.0)
+        assertEquals(expected, ok.rational.toDouble(), 1e-6)
+    }
 }
 

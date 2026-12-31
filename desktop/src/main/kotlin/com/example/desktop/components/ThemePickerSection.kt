@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -405,7 +407,7 @@ private fun ColorHueEditor(
     lightness: Float,
     onColorChange: (Long) -> Unit
 ) {
-    var hexText by remember(colorArgb) { mutableStateOf(ThemeColorMath.argbToHex(colorArgb)) }
+    var hexText by remember { mutableStateOf(ThemeColorMath.argbToHex(colorArgb)) }
     val rainbow = remember {
         Brush.horizontalGradient(
             listOf(
@@ -423,7 +425,10 @@ private fun ColorHueEditor(
     }
 
     LaunchedEffect(colorArgb) {
-        hexText = ThemeColorMath.argbToHex(colorArgb)
+        val currentParsed = ThemeColorMath.parseHexColor(hexText)
+        if (currentParsed != colorArgb) {
+            hexText = ThemeColorMath.argbToHex(colorArgb)
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -460,7 +465,9 @@ private fun ColorHueEditor(
                 },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-                modifier = Modifier.size(width = 112.dp, height = 52.dp)
+                modifier = Modifier
+                    .widthIn(min = 104.dp, max = 140.dp)
+                    .heightIn(min = 48.dp)
             )
         }
 

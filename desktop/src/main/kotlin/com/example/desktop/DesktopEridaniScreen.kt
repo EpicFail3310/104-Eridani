@@ -901,7 +901,7 @@ private fun ConverterWorkspace(
                                 verticalArrangement = Arrangement.spacedBy(rowSpacing)
                             ) {
                                 uiState.inputText.forEachIndexed { idx, ch ->
-                                    var cellWidthPx by remember { mutableIntStateOf(0) }
+                                    var cellWidthPx by remember(idx, ch) { mutableIntStateOf(0) }
                                     if (activeCursor == idx) {
                                         Box(
                                             modifier = Modifier

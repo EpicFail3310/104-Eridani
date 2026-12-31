@@ -1,6 +1,12 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -209,8 +215,7 @@ fun BaseCalculatorWorkspace(
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .widthIn(max = 560.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .widthIn(max = 560.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -285,9 +290,19 @@ private fun CalculatorCardsSection(
 ) {
     val extendedColors = LocalRadixColors.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
         // Blended full-width standard base quick selector with sliding elastic pill
-        AnimatedVisibility(visible = showQuickBaseBar) {
+        AnimatedVisibility(
+            visible = showQuickBaseBar,
+            enter = expandVertically(
+                expandFrom = Alignment.Top,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            ) + fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Top,
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+            ) + fadeOut(tween(durationMillis = 140, easing = FastOutSlowInEasing))
+        ) {
             SlidingSegmentedBar(
                 itemCount = CALC_QUICK_BASES.size,
                 selectedIndex = CALC_QUICK_BASES.indexOf(state.base),
@@ -313,7 +328,7 @@ private fun CalculatorCardsSection(
                         color = contentColor
                     )
                 },
-                modifier = Modifier.padding(vertical = 2.dp)
+                modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
             )
         }
 
@@ -1151,7 +1166,9 @@ private fun EditableMathDisplay(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     tokens.forEach { tok ->
-                        var widthPx by remember { mutableIntStateOf(0) }
+                        var widthPx by remember(tok.startIndex, tok.endIndex, tok.display) {
+                            mutableIntStateOf(0)
+                        }
                         if (cursorIndex == tok.startIndex) {
                             ExpressionCaret(caretHeight, caretColor)
                         }

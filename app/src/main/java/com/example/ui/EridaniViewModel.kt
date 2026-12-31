@@ -466,10 +466,9 @@ class RadixViewModel(
 
     fun onSelectThemePreset(preset: AppThemePreset) {
         val current = _uiState.value
-        val nextDynamic = if (preset == AppThemePreset.DEFAULT) false else false
-        val updated = current.copy(themePreset = preset, useDynamicColor = nextDynamic)
+        val updated = current.copy(themePreset = preset, useDynamicColor = false)
         savePrefs(updated)
-        _uiState.update { it.copy(themePreset = preset, useDynamicColor = nextDynamic) }
+        _uiState.update { it.copy(themePreset = preset, useDynamicColor = false) }
     }
 
     fun onUpdateCustomTheme(config: CustomThemeConfig) {

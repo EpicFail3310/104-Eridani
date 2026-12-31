@@ -303,7 +303,8 @@ class BaseCalculatorViewModel : ViewModel() {
                 result = displaySummary,
                 decimalResult = res.decimalText,
                 isEridian = current.isEridianActive,
-                exactFraction = res.formattedFraction
+                exactFraction = res.formattedFraction,
+                plainResult = res.plainRadixResult
             )
             val updatedHistory = (listOf(entry) + current.history).take(MAX_HISTORY_SIZE)
             _uiState.update {
@@ -335,12 +336,15 @@ class BaseCalculatorViewModel : ViewModel() {
         }
         val cursor = current.cursorIndex.coerceIn(0, current.expression.length)
         val insertInMiddle = current.expression.isNotEmpty() && cursor < current.expression.length
-        val combined = if (insertInMiddle) {
-            (current.expression.substring(0, cursor) + sanitized + current.expression.substring(cursor)).take(MAX_EXPRESSION_LENGTH)
+        val (combined, nextCursor) = if (insertInMiddle) {
+            val available = (MAX_EXPRESSION_LENGTH - current.expression.length).coerceAtLeast(0)
+            val chunk = sanitized.take(available)
+            val merged = current.expression.substring(0, cursor) + chunk + current.expression.substring(cursor)
+            merged to (cursor + chunk.length)
         } else {
-            sanitized.take(MAX_EXPRESSION_LENGTH)
+            val next = sanitized.take(MAX_EXPRESSION_LENGTH)
+            next to next.length
         }
-        val nextCursor = if (insertInMiddle) (cursor + sanitized.length).coerceAtMost(combined.length) else combined.length
         val nextEridian = if (current.base == 6 && sawEridian) true else current.isEridianMode
         _uiState.update {
             it.copy(
@@ -422,7 +426,11 @@ class BaseCalculatorViewModel : ViewModel() {
 
     fun onUseHistoryEntry(entry: CalcHistoryEntry) {
         val current = _uiState.value
-        val sourceExpr = entry.exactFraction ?: entry.result
+        val sourceExpr = (entry.exactFraction ?: entry.plainResult)
+            .removePrefix("≈ ")
+            .removePrefix("≈")
+            .trimEnd('…')
+            .trim()
         val valueInCurrentBase = BaseCalculatorEngine.convertExpressionBase(
             expression = sourceExpr,
             oldBase = entry.base,
